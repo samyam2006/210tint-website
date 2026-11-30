@@ -24,7 +24,6 @@ export type ProductCard = {
   featuredImage: ShopImage | null;
   priceRange: { minVariantPrice: Money };
   compareAtPriceRange: { minVariantPrice: Money } | null;
-  entries: { value: string } | null;   // custom.giveaway_entries metafield (storefront access ON)
 };
 export type Variant = {
   id: string; title: string; availableForSale: boolean;
@@ -66,8 +65,7 @@ async function storefront<T>(query: string, variables: Record<string, unknown> =
 const CARD = `id handle title availableForSale description
   featuredImage { url altText width height }
   priceRange { minVariantPrice { amount currencyCode } }
-  compareAtPriceRange { minVariantPrice { amount currencyCode } }
-  entries: metafield(namespace: "custom", key: "giveaway_entries") { value }`;
+  compareAtPriceRange { minVariantPrice { amount currencyCode } }`;
 
 const CART = `id checkoutUrl totalQuantity
   cost { subtotalAmount { amount currencyCode } }
