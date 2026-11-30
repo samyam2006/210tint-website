@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useCallback, Fragment } from 'react';
+import { fetchProducts, fetchProduct, formatMoney, sized, useCart, cartActions, type ProductCard, type Product } from './shopify';
 
 /* ── SCROLL REVEAL ── */
 function useReveal() {
@@ -668,15 +669,38 @@ const GIVEAWAY_TEASER = true;
 /* Giveaway draw date (ISO, e.g. '2026-12-31T20:00:00-05:00'). Leave '' until announced — the
    homepage shows "Draw date announced soon" instead of a countdown. */
 const GIVEAWAY_DRAW_ISO = '';
+/* Merch shop (Shopify — see src/shopify.ts). Hidden until launch; preview any time at
+   210tint.com/shop?preview (the preview sticks for that browser tab). */
+const SHOP_LIVE = false;
+const SHOP_ON = SHOP_LIVE || (() => {
+  try {
+    if (/[?&]preview\b/.test(window.location.search)) sessionStorage.setItem('210-shop-preview', '1');
+    return sessionStorage.getItem('210-shop-preview') === '1';
+  } catch { return false; }
+})();
 
 /* ── NAV ── */
 const NAV = [
   { id: 'home', label: 'Home' }, { id: 'portfolio', label: 'Portfolio' },
   { id: 'pricing', label: 'Pricing' }, { id: 'detailing', label: 'Detailing' },
+  ...(SHOP_ON ? [{ id: 'shop', label: 'Shop' }] : []),
   { id: 'compare', label: 'Compare Films' },
   ...(GIVEAWAY_LIVE || GIVEAWAY_TEASER ? [{ id: 'bmw-giveaway', label: 'Giveaway' }] : []),
   { id: 'contact', label: 'Contact' },
 ];
+
+/* Nav cart button — bag icon with an item count; opens the cart drawer. */
+function CartButton({ className, style }: { className?: string; style?: React.CSSProperties }) {
+  const { cart } = useCart();
+  const count = cart?.totalQuantity || 0;
+  return (
+    <button className={className} onClick={() => cartActions.open()} aria-label={`Cart, ${count} item${count === 1 ? '' : 's'}`}
+      style={{ position: 'relative', background: 'none', border: 'none', cursor: 'pointer', color: '#fff', padding: 6, alignItems: 'center', ...style }}>
+      <Ico d={ICONS.bag} size={22} />
+      {count > 0 && <span style={{ position: 'absolute', top: -2, right: -4, minWidth: 18, height: 18, padding: '0 5px', borderRadius: 9, background: GH_BLUE, color: '#fff', fontSize: 11, fontWeight: 800, lineHeight: '18px', textAlign: 'center', fontFamily: 'Inter' }}>{count}</span>}
+    </button>
+  );
+}
 
 function Nav({ page, go }: { page: string; go: (p: string) => void }) {
   const [scrolled, setScrolled] = useState(false);
@@ -700,7 +724,7 @@ function Nav({ page, go }: { page: string; go: (p: string) => void }) {
         <button onClick={() => nav('home')} style={{ background: 'none', border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center' }}>
           <img src="/210tintlogo.webp" alt="210 Tint" width={320} height={320} style={{ height: 64, width: 'auto', objectFit: 'contain' }} />
         </button>
-        <div className="desk-nav" style={{ display: 'flex', alignItems: 'center', gap: 32 }}>
+        <div className="desk-nav" style={{ display: 'flex', alignItems: 'center', gap: SHOP_ON ? 26 : 32 }}>
           {NAV.map((n) => (
             <button key={n.id} onClick={() => nav(n.id)} style={{
               background: 'none', border: 'none', cursor: 'pointer',
@@ -713,6 +737,7 @@ function Nav({ page, go }: { page: string; go: (p: string) => void }) {
               {page === n.id && <span style={{ position: 'absolute', bottom: -6, left: 0, right: 0, height: 2, background: 'linear-gradient(90deg, #0088ff, #7dd3ff)', borderRadius: 1, animation: 'lineExpand 0.4s ease forwards', transformOrigin: 'left' }} />}
             </button>
           ))}
+          {SHOP_ON && <CartButton style={{ display: 'flex' }} />}
           <a href="tel:2403387762" style={{
             display: 'flex', alignItems: 'center', gap: 6, color: '#7dd3ff', fontSize: 15,
             fontWeight: 600, textDecoration: 'none', transition: 'color 0.3s', fontFamily: 'Inter',
@@ -724,6 +749,7 @@ function Nav({ page, go }: { page: string; go: (p: string) => void }) {
             fontSize: 16, fontWeight: 600, textDecoration: 'none', transition: 'all 0.3s',
           }}>Book Now</a>
         </div>
+        {SHOP_ON && <CartButton className="mob-cart" style={{ display: 'none', marginLeft: 'auto', marginRight: 6 }} />}
         <button className="mob-btn" onClick={() => setMob(!mob)} style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 8, display: 'none' }}>
           <div style={{ width: 22, display: 'flex', flexDirection: 'column', gap: 5 }}>
             <span style={{ height: 1.5, background: '#fff', transition: 'all 0.3s', transform: mob ? 'rotate(45deg) translateY(6.5px)' : 'none' }} />
@@ -809,7 +835,7 @@ function Footer({ go }: { go: (p: string) => void }) {
           <h4 style={{ fontFamily: 'Space Grotesk', fontWeight: 700, fontSize: 12, letterSpacing: '3px', color: '#4a4a5a', marginBottom: 20, textTransform: 'uppercase' }}>Navigation</h4>
           {[
             { label: 'Portfolio', id: 'portfolio' }, { label: 'Pricing', id: 'pricing' },
-            { label: 'Detailing', id: 'detailing' }, { label: 'Compare Films', id: 'compare' }, { label: 'Contact', id: 'contact' },
+            { label: 'Detailing', id: 'detailing' }, ...(SHOP_ON ? [{ label: 'Shop', id: 'shop' }] : []), { label: 'Compare Films', id: 'compare' }, { label: 'Contact', id: 'contact' },
           ].map(l => <button key={l.id} onClick={() => go(l.id)} style={{ display: 'block', background: 'none', border: 'none', cursor: 'pointer', color: '#8e8ea0', fontSize: 16, padding: '5px 0' }}>{l.label}</button>)}
         </div>
         <div>
@@ -865,7 +891,15 @@ const ICONS = {
   wrench: 'M14.7 6.3a4 4 0 0 0-5.4 5.2L4 16.8V20h3.2l5.3-5.3a4 4 0 0 0 5.2-5.4l-2.5 2.5-2.3-.7-.7-2.3 2.5-2.5Z',
   home: 'M3 11l9-7 9 7M5 10v10h5v-6h4v6h5V10',
   scissors: 'M6 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM6 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM8.1 7.9 20 18M8.1 16.1 20 6',
+  bag: 'M6 8h12l1 12H5L6 8ZM9 8V7a3 3 0 0 1 6 0v1',
+  plus: 'M12 5v14M5 12h14',
+  minus: 'M5 12h14',
+  close: 'M6 6l12 12M18 6 6 18',
+  lock: 'M7 11V8a5 5 0 0 1 10 0v3M5 11h14v10H5z',
+  chat: 'M4 5h16v11H9l-5 4V5Z',
 };
+
+type HomeCard = { name: string; desc: string; price: string; img?: string; merch?: string; mult?: string; cta: string; href?: string; to?: string };
 
 function GiveawayHome({ go }: { go: (p: string) => void }) {
   const LIVE = GIVEAWAY_LIVE;
@@ -877,12 +911,25 @@ function GiveawayHome({ go }: { go: (p: string) => void }) {
   const primaryCta = LIVE ? 'Enter Now' : 'Get Notified';
   const btnPrimary: React.CSSProperties = { display: 'inline-flex', alignItems: 'center', gap: 10, padding: '15px 28px', background: GH_BLUE, color: '#fff', border: 'none', borderRadius: 3, cursor: 'pointer', textDecoration: 'none', ...ghDisplay, fontWeight: 800, fontSize: 13.5, letterSpacing: '1.5px', boxShadow: '0 8px 34px rgba(30,144,255,0.45)' };
   const btnGhost: React.CSSProperties = { ...btnPrimary, background: 'transparent', border: '1.5px solid rgba(255,255,255,0.85)', boxShadow: 'none' };
-  const products = [
+  // Merch cards come live from Shopify once the shop is on; until then the placeholders below show.
+  const { items: shopItems } = useShopProducts();
+  const liveMerch: HomeCard[] | null = SHOP_ON && shopItems?.length ? shopItems.slice(0, 2).map(p => ({
+    name: p.title,
+    desc: !p.description ? 'Official 210 Tint merch.' : p.description.length > 72 ? p.description.slice(0, 70).trimEnd() + '…' : p.description,
+    price: formatMoney(p.priceRange.minVariantPrice),
+    img: p.featuredImage ? sized(p.featuredImage.url, 640) : undefined,
+    mult: entriesOf(p),
+    cta: p.availableForSale ? 'Shop Now' : 'Sold Out',
+    to: 'product:' + p.handle,
+  })) : null;
+  const products: HomeCard[] = [
     { name: 'Ceramic Tint Package', desc: 'Maximum heat rejection. Premium performance.', price: 'From $315', img: '/dodgecharger.webp', mult: '10X', cta: 'Book Now', href: CAL },
     { name: 'Carbon Tint Package', desc: 'Great performance. Clean, classic look.', price: 'From $145', img: '/cars/dark-snowy-durango.webp', mult: '5X', cta: 'Book Now', href: CAL },
-    // Merch prices are blank until they're set; the card hides the price when it's empty.
-    { name: '210 Tint Tee', desc: 'Premium cotton. Everyday fit. Rep the brand.', price: '', merch: 'TEE', mult: '3X', cta: 'Dropping Soon' },
-    { name: '210 Tint Hoodie', desc: 'Heavyweight. Premium quality. Built for the culture.', price: '', merch: 'HOODIE', mult: '5X', cta: 'Dropping Soon' },
+    // Placeholder merch (no prices until they're set) — replaced by live Shopify products when the shop is on.
+    ...(liveMerch || [
+      { name: '210 Tint Tee', desc: 'Premium cotton. Everyday fit. Rep the brand.', price: '', merch: 'TEE', mult: '3X', cta: 'Dropping Soon' },
+      { name: '210 Tint Hoodie', desc: 'Heavyweight. Premium quality. Built for the culture.', price: '', merch: 'HOODIE', mult: '5X', cta: 'Dropping Soon' },
+    ]),
   ];
   const features = [
     { i: ICONS.van, t: 'Mobile Service', s: 'We come to you' },
@@ -997,9 +1044,12 @@ function GiveawayHome({ go }: { go: (p: string) => void }) {
           <div className="rv" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', flexWrap: 'wrap', gap: 16, marginBottom: 30 }}>
             <div>
               <h2 style={{ ...ghDisplay, fontSize: 'clamp(28px,3.8vw,46px)', lineHeight: 1, margin: 0 }}>{LIVE ? 'Featured Ways to Enter' : <>Book Tint. <span style={{ color: GH_BLUE }}>Shop the Drop.</span></>}</h2>
-              <div style={{ fontSize: 12.5, letterSpacing: '2.5px', color: '#9a9aa5', fontWeight: 600, marginTop: 10 }}>{LIVE ? 'BOOK A SERVICE OR SHOP MERCH. EVERY QUALIFYING PURCHASE EARNS ENTRIES.' : 'PREMIUM TINT NOW. OFFICIAL 210 TINT MERCH DROPPING SOON.'}</div>
+              <div style={{ fontSize: 12.5, letterSpacing: '2.5px', color: '#9a9aa5', fontWeight: 600, marginTop: 10 }}>{LIVE ? 'BOOK A SERVICE OR SHOP MERCH. EVERY QUALIFYING PURCHASE EARNS ENTRIES.' : (liveMerch ? 'PREMIUM TINT NOW. OFFICIAL 210 TINT MERCH IS HERE.' : 'PREMIUM TINT NOW. OFFICIAL 210 TINT MERCH DROPPING SOON.')}</div>
             </div>
-            <button onClick={() => go('pricing')} style={{ background: 'none', border: 'none', cursor: 'pointer', color: GH_BLUE2, fontSize: 12.5, fontWeight: 700, letterSpacing: '2px', display: 'inline-flex', alignItems: 'center', gap: 8 }}>VIEW ALL PRICING <Arrow /></button>
+            <div style={{ display: 'flex', gap: 24, flexWrap: 'wrap' }}>
+              {SHOP_ON && <button onClick={() => go('shop')} style={{ background: 'none', border: 'none', cursor: 'pointer', color: GH_BLUE2, fontSize: 12.5, fontWeight: 700, letterSpacing: '2px', display: 'inline-flex', alignItems: 'center', gap: 8 }}>SHOP ALL MERCH <Arrow /></button>}
+              <button onClick={() => go('pricing')} style={{ background: 'none', border: 'none', cursor: 'pointer', color: GH_BLUE2, fontSize: 12.5, fontWeight: 700, letterSpacing: '2px', display: 'inline-flex', alignItems: 'center', gap: 8 }}>VIEW ALL PRICING <Arrow /></button>
+            </div>
           </div>
           <div className="gh-cards">
             {products.map((p, i) => (
@@ -1013,7 +1063,7 @@ function GiveawayHome({ go }: { go: (p: string) => void }) {
                       <span style={{ fontSize: 10.5, letterSpacing: '4px', color: '#6a6a76', fontWeight: 700 }}>OFFICIAL {p.merch}</span>
                     </div>
                   )}
-                  {LIVE && (
+                  {LIVE && p.mult && (
                     <div style={{ position: 'absolute', top: 12, right: 12, textAlign: 'center', padding: '6px 9px', background: 'rgba(5,5,7,0.82)', border: `1.5px solid ${GH_BLUE}`, borderRadius: 4, boxShadow: '0 0 18px rgba(30,144,255,0.45)' }}>
                       <div style={{ ...ghDisplay, fontSize: 20, lineHeight: 1, color: GH_BLUE2 }}>{p.mult}</div>
                       <div style={{ fontSize: 8.5, letterSpacing: '1.5px', fontWeight: 800, color: '#fff', marginTop: 2 }}>ENTRIES</div>
@@ -1031,7 +1081,7 @@ function GiveawayHome({ go }: { go: (p: string) => void }) {
                     {p.href ? (
                       <a href={p.href} target="_blank" rel="noreferrer" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '9px 14px', border: '1px solid rgba(255,255,255,0.3)', borderRadius: 3, color: '#fff', textDecoration: 'none', fontSize: 11.5, fontWeight: 800, letterSpacing: '1.5px', textTransform: 'uppercase' }}>{p.cta} <Arrow /></a>
                     ) : (
-                      <button onClick={() => go('bmw-giveaway')} style={{ marginLeft: 'auto', display: 'inline-flex', alignItems: 'center', gap: 6, padding: '9px 14px', background: 'rgba(30,144,255,0.14)', border: `1px solid ${GH_BLUE}`, borderRadius: 3, color: GH_BLUE2, cursor: 'pointer', fontSize: 11.5, fontWeight: 800, letterSpacing: '1.5px', textTransform: 'uppercase' }}>{p.cta}</button>
+                      <button onClick={() => go(p.to || 'bmw-giveaway')} style={{ marginLeft: 'auto', display: 'inline-flex', alignItems: 'center', gap: 6, padding: '9px 14px', background: 'rgba(30,144,255,0.14)', border: `1px solid ${GH_BLUE}`, borderRadius: 3, color: GH_BLUE2, cursor: 'pointer', fontSize: 11.5, fontWeight: 800, letterSpacing: '1.5px', textTransform: 'uppercase' }}>{p.cta}{p.to && <Arrow />}</button>
                     )}
                   </div>
                 </div>
@@ -3254,20 +3304,339 @@ function TermsOfServicePage() {
   );
 }
 
+/* ═══ SHOP (Shopify) — /shop grid, /shop/<handle> product page, cart drawer ═══ */
+let shopCache: ProductCard[] | null = null;
+let shopPromise: Promise<ProductCard[]> | null = null;
+const loadShopProducts = () => (shopPromise ??= fetchProducts().then(p => (shopCache = p)).catch(e => { shopPromise = null; throw e; }));
+
+/** Store products, fetched once per visit and shared by the homepage, shop and product pages. */
+function useShopProducts() {
+  const [state, setState] = useState<{ items: ProductCard[] | null; error: boolean }>({ items: shopCache, error: false });
+  useEffect(() => {
+    if (!SHOP_ON || shopCache) return;
+    let alive = true;
+    loadShopProducts().then(items => { if (alive) setState({ items, error: false }); }).catch(() => { if (alive) setState({ items: null, error: true }); });
+    return () => { alive = false; };
+  }, []);
+  return state;
+}
+
+const shopStyles = `
+  @keyframes shopPulse{0%,100%{opacity:.45}50%{opacity:.8}}
+  .shop-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:18px}
+  .shop-tile{transition:border-color .3s,transform .3s}
+  .shop-tile:hover{border-color:rgba(30,144,255,0.55)!important;transform:translateY(-4px)}
+  .shop-tile:hover img{transform:scale(1.04)}
+  .pdp{display:grid;grid-template-columns:1.1fr 1fr;gap:clamp(28px,4vw,64px);align-items:start}
+  .pdp-desc p{margin:0 0 12px}.pdp-desc ul{padding-left:20px;margin:0 0 12px}.pdp-desc a{color:#4cc3ff}
+  @media(max-width:1000px){.shop-grid{grid-template-columns:repeat(3,1fr)}}
+  @media(max-width:860px){.pdp{grid-template-columns:1fr}}
+  @media(max-width:720px){.shop-grid{grid-template-columns:repeat(2,1fr);gap:12px}}
+`;
+
+const entriesOf = (p: ProductCard) => {
+  const n = Number(p.entries?.value);
+  return GIVEAWAY_LIVE && n > 0 ? n.toLocaleString() : '';
+};
+
+function ShopUnavailable() {
+  return (
+    <div style={{ textAlign: 'center', padding: '60px 20px', border: '1px solid rgba(255,255,255,0.08)', borderRadius: 6, background: '#0c0c12' }}>
+      <div style={{ ...ghDisplay, fontSize: 20, color: '#fff', marginBottom: 10 }}>Shop is temporarily unavailable</div>
+      <p style={{ color: '#8e8ea0', fontSize: 15, margin: 0 }}>Please try again in a minute, or text us at <a href="tel:2403387762" style={{ color: GH_BLUE2 }}>(240) 338-7762</a>.</p>
+    </div>
+  );
+}
+
+function ProductTile({ p, go }: { p: ProductCard; go: (p: string) => void }) {
+  const price = p.priceRange.minVariantPrice;
+  const was = p.compareAtPriceRange?.minVariantPrice;
+  const onSale = !!was && Number(was.amount) > Number(price.amount);
+  const entries = entriesOf(p);
+  return (
+    <button className="shop-tile" onClick={() => go('product:' + p.handle)} style={{ textAlign: 'left', padding: 0, cursor: 'pointer', background: '#0c0c12', border: '1px solid rgba(255,255,255,0.08)', borderRadius: 6, overflow: 'hidden', display: 'flex', flexDirection: 'column', color: 'inherit', fontFamily: 'Inter' }}>
+      <div style={{ position: 'relative', width: '100%', aspectRatio: '1/1', overflow: 'hidden', background: 'radial-gradient(ellipse at 50% 40%,#1b1b24,#07070a 75%)' }}>
+        {p.featuredImage
+          ? <img src={sized(p.featuredImage.url, 720)} alt={p.featuredImage.altText || p.title} loading="lazy" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block', transition: 'transform .6s ease' }} />
+          : <img src="/210tintlogo.webp" alt="" style={{ position: 'absolute', inset: '20%', width: '60%', opacity: 0.9 }} />}
+        {!p.availableForSale && <span style={{ position: 'absolute', top: 12, left: 12, padding: '4px 10px', background: 'rgba(5,5,7,0.85)', border: '1px solid rgba(255,255,255,0.25)', borderRadius: 2, fontSize: 10, fontWeight: 800, letterSpacing: '1.5px', color: '#fff' }}>SOLD OUT</span>}
+        {entries && <span style={{ position: 'absolute', top: 12, right: 12, padding: '5px 9px', background: 'rgba(5,5,7,0.85)', border: `1.5px solid ${GH_BLUE}`, borderRadius: 4, fontSize: 10, fontWeight: 800, letterSpacing: '1px', color: GH_BLUE2 }}>{entries} ENTRIES</span>}
+      </div>
+      <div style={{ padding: '14px 16px 18px' }}>
+        <div style={{ ...ghDisplay, fontWeight: 800, fontSize: 14.5, color: '#fff', marginBottom: 6, lineHeight: 1.25 }}>{p.title}</div>
+        <div style={{ display: 'flex', gap: 8, alignItems: 'baseline' }}>
+          <span style={{ fontWeight: 700, fontSize: 15, color: '#fff' }}>{formatMoney(price)}</span>
+          {onSale && <span style={{ fontSize: 13, color: '#ef4444', textDecoration: 'line-through' }}>{formatMoney(was)}</span>}
+        </div>
+      </div>
+    </button>
+  );
+}
+
+function ShopPage({ go }: { go: (p: string) => void }) {
+  const { items, error } = useShopProducts();
+  return (
+    <div style={{ paddingTop: 130 }}>
+      <style>{shopStyles}</style>
+      <section style={{ padding: '0 28px 110px', maxWidth: 1320, margin: '0 auto' }}>
+        <div style={{ marginBottom: 40 }}>
+          <div style={{ fontSize: 11.5, letterSpacing: '4px', color: GH_BLUE2, fontWeight: 700, marginBottom: 12 }}>OFFICIAL 210 TINT MERCH</div>
+          <h1 style={{ margin: 0, lineHeight: 1 }}>
+            <span style={{ ...ghDisplay, fontSize: 'clamp(38px,6vw,72px)', color: '#fff' }}>Shop the </span>
+            <span style={{ ...ghScript, fontSize: 'clamp(42px,6.6vw,80px)' }}>Drop</span>
+          </h1>
+          <p style={{ color: '#a5a5b0', fontSize: 16, lineHeight: 1.7, maxWidth: 560, margin: '16px 0 0' }}>
+            Tees, hoodies and more, built for the DMV car scene.
+            {GIVEAWAY_LIVE && ' Every eligible order earns entries to win the BMW M8.'}
+          </p>
+          {GIVEAWAY_LIVE && <p style={{ color: '#6a6a76', fontSize: 12, margin: '8px 0 0' }}>No purchase necessary. <button onClick={() => go('official-rules')} style={{ background: 'none', border: 'none', padding: 0, color: '#9a9aa5', textDecoration: 'underline', cursor: 'pointer', fontSize: 12 }}>See official rules.</button></p>}
+        </div>
+        {error ? <ShopUnavailable /> : (
+          <div className="shop-grid">
+            {items === null
+              ? Array.from({ length: 8 }, (_, i) => <div key={i} style={{ aspectRatio: '1/1.3', borderRadius: 6, background: '#121219', animation: 'shopPulse 1.4s ease-in-out infinite' }} />)
+              : items.map(p => <ProductTile key={p.id} p={p} go={go} />)}
+          </div>
+        )}
+        {items && items.length === 0 && <p style={{ color: '#8e8ea0', textAlign: 'center', padding: '40px 0' }}>The next drop is on its way. Check back soon.</p>}
+      </section>
+    </div>
+  );
+}
+
+function ProductPage({ handle, go }: { handle: string; go: (p: string) => void }) {
+  const [product, setProduct] = useState<Product | null | undefined>(undefined);
+  const [failed, setFailed] = useState(false);
+  const [picked, setPicked] = useState<Record<string, string>>({});
+  const [qty, setQty] = useState(1);
+  const [imgIdx, setImgIdx] = useState(0);
+  const { busy, error } = useCart();
+  const { items } = useShopProducts();
+
+  useEffect(() => {
+    let alive = true;
+    fetchProduct(handle).then(p => {
+      if (!alive) return;
+      setProduct(p);
+      const first = p?.variants.nodes.find(v => v.availableForSale) || p?.variants.nodes[0];
+      if (first) setPicked(Object.fromEntries(first.selectedOptions.map(o => [o.name, o.value])));
+    }).catch(() => { if (alive) setFailed(true); });
+    return () => { alive = false; };
+  }, [handle]);
+
+  const variants = product?.variants.nodes || [];
+  const variant = variants.find(v => v.selectedOptions.every(o => picked[o.name] === o.value));
+  const images = product?.images.nodes || [];
+  const hasChoices = !(variants.length === 1 && variants[0].title === 'Default Title');
+  const canPick = (name: string, value: string) =>
+    variants.some(v => v.availableForSale && v.selectedOptions.every(o => (o.name === name ? value : picked[o.name]) === o.value));
+
+  // Show the photo that belongs to the chosen color/variant.
+  useEffect(() => {
+    const url = variant?.image?.url.split('?')[0];
+    const i = url ? images.findIndex(img => img.url.split('?')[0] === url) : -1;
+    if (i >= 0) setImgIdx(i);
+  }, [variant?.id]);
+
+  // Product-specific Google title/description + Product structured data.
+  useEffect(() => {
+    if (!product) return;
+    document.title = `${product.title} | 210 Tint Shop`;
+    const desc = (product.description || `Official 210 Tint merch: ${product.title}.`).slice(0, 155);
+    document.querySelector('meta[name="description"]')?.setAttribute('content', desc);
+    const ld = document.createElement('script');
+    ld.type = 'application/ld+json';
+    ld.text = JSON.stringify({
+      '@context': 'https://schema.org', '@type': 'Product', name: product.title, description: desc,
+      image: images.map(i => i.url), brand: { '@type': 'Brand', name: '210 Tint' },
+      offers: { '@type': 'Offer', url: `https://210tint.com/shop/${product.handle}`, priceCurrency: product.priceRange.minVariantPrice.currencyCode, price: product.priceRange.minVariantPrice.amount, availability: product.availableForSale ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock' },
+    });
+    document.head.appendChild(ld);
+    return () => { ld.remove(); };
+  }, [product]);
+
+  const shell = (children: React.ReactNode) => (
+    <div style={{ paddingTop: 130 }}><style>{shopStyles}</style>
+      <section style={{ padding: '0 28px 110px', maxWidth: 1320, margin: '0 auto' }}>
+        <button onClick={() => go('shop')} style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', color: '#8e8ea0', fontSize: 13, letterSpacing: '1px', marginBottom: 24, fontFamily: 'Inter' }}>← SHOP</button>
+        {children}
+      </section>
+    </div>
+  );
+  if (failed) return shell(<ShopUnavailable />);
+  if (product === undefined) return shell(
+    <div className="pdp"><div style={{ aspectRatio: '1/1', borderRadius: 8, background: '#121219', animation: 'shopPulse 1.4s ease-in-out infinite' }} />
+      <div>{[60, 30, 90, 50].map((w, i) => <div key={i} style={{ height: 22, width: w + '%', borderRadius: 4, background: '#121219', marginBottom: 18, animation: 'shopPulse 1.4s ease-in-out infinite' }} />)}</div></div>);
+  if (product === null) return shell(
+    <div style={{ textAlign: 'center', padding: '60px 0' }}>
+      <div style={{ ...ghDisplay, fontSize: 24, color: '#fff', marginBottom: 12 }}>We couldn't find that product</div>
+      <button onClick={() => go('shop')} style={{ background: GH_BLUE, color: '#fff', border: 'none', borderRadius: 3, padding: '13px 26px', cursor: 'pointer', fontWeight: 700 }}>Back to the shop</button>
+    </div>);
+
+  const price = variant?.price || product.priceRange.minVariantPrice;
+  const was = variant?.compareAtPrice;
+  const onSale = !!was && Number(was.amount) > Number(price.amount);
+  const entries = entriesOf(product);
+  const soldOut = !product.availableForSale || (!!variant && !variant.availableForSale);
+  const label = busy ? 'Adding…' : soldOut ? 'Sold Out' : !variant ? 'Unavailable' : 'Add to Cart';
+  const related = (items || []).filter(p => p.handle !== product.handle).slice(0, 4);
+  const main = images[imgIdx] || product.featuredImage;
+
+  return shell(<>
+    <div className="pdp">
+      <div>
+        <div style={{ aspectRatio: '1/1', borderRadius: 8, overflow: 'hidden', background: 'radial-gradient(ellipse at 50% 40%,#1b1b24,#07070a 75%)', border: '1px solid rgba(255,255,255,0.06)' }}>
+          {main ? <img src={sized(main.url, 1200)} alt={main.altText || product.title} style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} /> : null}
+        </div>
+        {images.length > 1 && (
+          <div style={{ display: 'flex', gap: 10, marginTop: 12, overflowX: 'auto', paddingBottom: 4 }}>
+            {images.map((img, i) => (
+              <button key={img.url} onClick={() => setImgIdx(i)} aria-label={`Photo ${i + 1}`} style={{ flex: '0 0 76px', height: 76, padding: 0, borderRadius: 4, overflow: 'hidden', cursor: 'pointer', background: '#121219', border: i === imgIdx ? `2px solid ${GH_BLUE}` : '1px solid rgba(255,255,255,0.1)' }}>
+                <img src={sized(img.url, 200)} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+      <div>
+        <div style={{ fontSize: 11.5, letterSpacing: '4px', color: GH_BLUE2, fontWeight: 700, marginBottom: 12 }}>OFFICIAL 210 TINT MERCH</div>
+        <h1 style={{ ...ghDisplay, fontSize: 'clamp(28px,3.6vw,42px)', color: '#fff', margin: '0 0 14px', lineHeight: 1.05 }}>{product.title}</h1>
+        <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, marginBottom: 18 }}>
+          <span style={{ fontSize: 24, fontWeight: 700, color: '#fff' }}>{formatMoney(price)}</span>
+          {onSale && <span style={{ fontSize: 16, color: '#ef4444', textDecoration: 'line-through' }}>{formatMoney(was)}</span>}
+        </div>
+        {entries && <div style={{ display: 'inline-block', marginBottom: 22, padding: '6px 12px', border: `1.5px solid ${GH_BLUE}`, borderRadius: 4, fontSize: 12, fontWeight: 800, letterSpacing: '1px', color: GH_BLUE2 }}>EARNS {entries} GIVEAWAY ENTRIES</div>}
+        {hasChoices && product.options.map(opt => (
+          <div key={opt.name} style={{ marginBottom: 20 }}>
+            <div style={{ fontSize: 12, letterSpacing: '2px', fontWeight: 700, color: '#9a9aa5', marginBottom: 10, textTransform: 'uppercase' }}>{opt.name}: <span style={{ color: '#fff' }}>{picked[opt.name]}</span></div>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+              {opt.optionValues.map(({ name: val }) => {
+                const on = picked[opt.name] === val, ok = canPick(opt.name, val);
+                return (
+                  <button key={val} onClick={() => setPicked({ ...picked, [opt.name]: val })} aria-pressed={on}
+                    style={{ minWidth: 48, padding: '10px 14px', borderRadius: 3, cursor: 'pointer', fontSize: 14, fontWeight: 600, fontFamily: 'Inter', color: ok ? '#fff' : '#5a5a66', textDecoration: ok ? 'none' : 'line-through', background: on ? 'rgba(30,144,255,0.18)' : '#101018', border: on ? `1.5px solid ${GH_BLUE}` : '1px solid rgba(255,255,255,0.12)' }}>{val}</button>
+                );
+              })}
+            </div>
+          </div>
+        ))}
+        <div style={{ display: 'flex', gap: 12, alignItems: 'stretch', marginTop: 8 }}>
+          <div style={{ display: 'flex', alignItems: 'center', border: '1px solid rgba(255,255,255,0.15)', borderRadius: 3 }}>
+            <button onClick={() => setQty(Math.max(1, qty - 1))} aria-label="Decrease quantity" style={{ background: 'none', border: 'none', color: '#fff', cursor: 'pointer', padding: '0 12px', height: '100%' }}><Ico d={ICONS.minus} size={16} /></button>
+            <span style={{ minWidth: 28, textAlign: 'center', fontWeight: 700 }}>{qty}</span>
+            <button onClick={() => setQty(Math.min(10, qty + 1))} aria-label="Increase quantity" style={{ background: 'none', border: 'none', color: '#fff', cursor: 'pointer', padding: '0 12px', height: '100%' }}><Ico d={ICONS.plus} size={16} /></button>
+          </div>
+          <button disabled={busy || soldOut || !variant} onClick={() => variant && cartActions.add(variant.id, qty)}
+            style={{ flex: 1, padding: '16px 20px', background: soldOut || !variant ? '#1a1a22' : GH_BLUE, color: '#fff', border: 'none', borderRadius: 3, cursor: busy || soldOut || !variant ? 'default' : 'pointer', ...ghDisplay, fontWeight: 800, fontSize: 14, letterSpacing: '1.5px', boxShadow: soldOut || !variant ? 'none' : '0 8px 30px rgba(30,144,255,0.4)' }}>{label}</button>
+        </div>
+        {error && <p role="alert" style={{ color: '#f87171', fontSize: 13.5, marginTop: 12 }}>{error}</p>}
+        <div style={{ marginTop: 22, display: 'grid', gap: 10, color: '#9a9aa5', fontSize: 13.5 }}>
+          <span style={{ display: 'flex', gap: 10, alignItems: 'center' }}><Ico d={ICONS.lock} size={17} /> Secure checkout by Shopify</span>
+          <span style={{ display: 'flex', gap: 10, alignItems: 'center' }}><Ico d={ICONS.van} size={17} /> Shipping and taxes calculated at checkout</span>
+          <span style={{ display: 'flex', gap: 10, alignItems: 'center' }}><Ico d={ICONS.chat} size={17} /> Questions? Text <a href="tel:2403387762" style={{ color: GH_BLUE2 }}>(240) 338-7762</a></span>
+        </div>
+        {product.descriptionHtml && <div className="pdp-desc" style={{ marginTop: 28, paddingTop: 24, borderTop: '1px solid rgba(255,255,255,0.08)', color: '#b9b9c4', fontSize: 15, lineHeight: 1.75 }} dangerouslySetInnerHTML={{ __html: product.descriptionHtml }} />}
+      </div>
+    </div>
+    {related.length > 0 && (
+      <div style={{ marginTop: 80 }}>
+        <h2 style={{ ...ghDisplay, fontSize: 'clamp(22px,2.8vw,32px)', color: '#fff', margin: '0 0 22px' }}>More from the Drop</h2>
+        <div className="shop-grid">{related.map(p => <ProductTile key={p.id} p={p} go={go} />)}</div>
+      </div>
+    )}
+  </>);
+}
+
+function CartDrawer({ go }: { go: (p: string) => void }) {
+  const { cart, open, busy, error } = useCart();
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') cartActions.close(); };
+    window.addEventListener('keydown', onKey);
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => { window.removeEventListener('keydown', onKey); document.body.style.overflow = prev; };
+  }, [open]);
+  const lines = cart?.lines.nodes || [];
+  const visit = (p: string) => { cartActions.close(); go(p); };
+  const stepBtn: React.CSSProperties = { background: 'none', border: 'none', color: '#fff', cursor: 'pointer', padding: '6px 8px', display: 'flex' };
+  return (
+    <div aria-hidden={!open} style={{ position: 'fixed', inset: 0, zIndex: 100000, pointerEvents: open ? 'auto' : 'none' }}>
+      <div onClick={() => cartActions.close()} style={{ position: 'absolute', inset: 0, background: 'rgba(0,0,0,0.6)', opacity: open ? 1 : 0, transition: 'opacity .3s' }} />
+      <aside role="dialog" aria-modal="true" aria-label="Your cart" style={{ position: 'absolute', top: 0, right: 0, bottom: 0, width: 'min(420px, 100vw)', background: '#0b0b10', borderLeft: '1px solid rgba(255,255,255,0.08)', display: 'flex', flexDirection: 'column', transform: open ? 'translateX(0)' : 'translateX(100%)', transition: 'transform .35s cubic-bezier(.16,1,.3,1)', fontFamily: 'Inter' }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '20px 22px', borderBottom: '1px solid rgba(255,255,255,0.08)' }}>
+          <span style={{ ...ghDisplay, fontSize: 18, color: '#fff' }}>Your Cart{cart?.totalQuantity ? ` (${cart.totalQuantity})` : ''}</span>
+          <button onClick={() => cartActions.close()} aria-label="Close cart" style={{ ...stepBtn, color: '#9a9aa5' }}><Ico d={ICONS.close} size={20} /></button>
+        </div>
+        <div style={{ flex: 1, overflowY: 'auto', padding: '8px 22px', opacity: busy ? 0.6 : 1, transition: 'opacity .2s' }}>
+          {lines.length === 0 ? (
+            <div style={{ textAlign: 'center', padding: '70px 0' }}>
+              <div style={{ color: '#5a5a66', display: 'flex', justifyContent: 'center', marginBottom: 14 }}><Ico d={ICONS.bag} size={42} /></div>
+              <p style={{ color: '#9a9aa5', margin: '0 0 20px' }}>Your cart is empty.</p>
+              <button onClick={() => visit('shop')} style={{ background: GH_BLUE, color: '#fff', border: 'none', borderRadius: 3, padding: '13px 24px', cursor: 'pointer', ...ghDisplay, fontWeight: 800, fontSize: 13, letterSpacing: '1.5px' }}>Shop the Drop</button>
+            </div>
+          ) : lines.map(l => {
+            const m = l.merchandise, img = m.image || m.product.featuredImage;
+            return (
+              <div key={l.id} style={{ display: 'flex', gap: 14, padding: '16px 0', borderBottom: '1px solid rgba(255,255,255,0.06)' }}>
+                <button onClick={() => visit('product:' + m.product.handle)} style={{ flex: '0 0 72px', height: 72, padding: 0, border: '1px solid rgba(255,255,255,0.08)', borderRadius: 4, overflow: 'hidden', background: '#121219', cursor: 'pointer' }}>
+                  {img && <img src={sized(img.url, 200)} alt={img.altText || m.product.title} style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />}
+                </button>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10 }}>
+                    <button onClick={() => visit('product:' + m.product.handle)} style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', color: '#fff', fontWeight: 600, fontSize: 14.5, textAlign: 'left', fontFamily: 'Inter' }}>{m.product.title}</button>
+                    <span style={{ color: '#fff', fontWeight: 600, fontSize: 14.5, whiteSpace: 'nowrap' }}>{formatMoney(l.cost.totalAmount)}</span>
+                  </div>
+                  {m.title !== 'Default Title' && <div style={{ color: '#8e8ea0', fontSize: 13, marginTop: 3 }}>{m.title}</div>}
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 14, marginTop: 10 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', border: '1px solid rgba(255,255,255,0.15)', borderRadius: 3 }}>
+                      <button disabled={busy} onClick={() => cartActions.update(l.id, l.quantity - 1)} aria-label="Decrease quantity" style={stepBtn}><Ico d={ICONS.minus} size={14} /></button>
+                      <span style={{ minWidth: 22, textAlign: 'center', fontSize: 14, fontWeight: 700, color: '#fff' }}>{l.quantity}</span>
+                      <button disabled={busy} onClick={() => cartActions.update(l.id, l.quantity + 1)} aria-label="Increase quantity" style={stepBtn}><Ico d={ICONS.plus} size={14} /></button>
+                    </div>
+                    <button disabled={busy} onClick={() => cartActions.update(l.id, 0)} style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', color: '#8e8ea0', fontSize: 12.5, textDecoration: 'underline' }}>Remove</button>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+        {lines.length > 0 && cart && (
+          <div style={{ padding: '18px 22px 22px', borderTop: '1px solid rgba(255,255,255,0.08)' }}>
+            {error && <p role="alert" style={{ color: '#f87171', fontSize: 13, margin: '0 0 10px' }}>{error}</p>}
+            <div style={{ display: 'flex', justifyContent: 'space-between', color: '#fff', fontWeight: 700, fontSize: 16, marginBottom: 6 }}>
+              <span>Subtotal</span><span>{formatMoney(cart.cost.subtotalAmount)}</span>
+            </div>
+            <p style={{ color: '#8e8ea0', fontSize: 12.5, margin: '0 0 16px' }}>Shipping and taxes calculated at checkout.{GIVEAWAY_LIVE && ' Eligible orders earn giveaway entries. No purchase necessary.'}</p>
+            <button disabled={busy} onClick={() => { window.location.href = cart.checkoutUrl; }} style={{ width: '100%', padding: '16px', background: GH_BLUE, color: '#fff', border: 'none', borderRadius: 3, cursor: busy ? 'default' : 'pointer', ...ghDisplay, fontWeight: 800, fontSize: 14, letterSpacing: '1.5px', boxShadow: '0 8px 30px rgba(30,144,255,0.4)', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10 }}><Ico d={ICONS.lock} size={16} /> Checkout</button>
+            <button onClick={() => cartActions.close()} style={{ width: '100%', marginTop: 10, padding: '12px', background: 'none', border: 'none', color: '#9a9aa5', cursor: 'pointer', fontSize: 13.5 }}>Continue shopping</button>
+          </div>
+        )}
+      </aside>
+    </div>
+  );
+}
+
 /* ═══ URL ROUTING — every page gets a real path (Cloudflare serves index.html for all paths) ═══ */
 const PATHS: Record<string, string> = {
   home: '/', portfolio: '/portfolio', pricing: '/pricing', compare: '/compare', warranty: '/warranty',
   'tint-laws': '/tint-laws', 'ceramic-vs-carbon': '/ceramic-vs-carbon', 'md-summer-tint': '/md-summer-tint',
   'tint-simulator': '/tint-simulator', starlight: '/starlight', 'starlight-sale': '/starlight-sale',
   detailing: '/detailing', 'bmw-giveaway': '/giveaway', 'official-rules': '/rules',
-  privacy: '/privacy', terms: '/terms', contact: '/contact',
+  privacy: '/privacy', terms: '/terms', contact: '/contact', shop: '/shop',
 };
+/* Product pages are 'product:<handle>' and live at /shop/<handle>. */
+const pathFor = (p: string): string =>
+  PATHS[p] || (p.startsWith('product:') ? '/shop/' + encodeURIComponent(p.slice(8)) : '/');
 const PATH_ALIASES: Record<string, string> = { '/official-rules': 'official-rules', '/privacy-policy': 'privacy', '/bmw-giveaway': 'bmw-giveaway', '/terms-of-service': 'terms' };
 const pageFromPath = (path: string): string => {
   const clean = (path.replace(/\/+$/, '') || '/').toLowerCase();
+  const product = clean.match(/^\/shop\/([^/]+)$/);
+  if (product) return SHOP_ON ? 'product:' + decodeURIComponent(product[1]) : 'home';
   const hit = Object.keys(PATHS).find(k => PATHS[k] === clean) || PATH_ALIASES[clean] || 'home';
   if (hit === 'official-rules' && !GIVEAWAY_LIVE) return 'home';           // rules stay hidden until launch
   if (hit === 'bmw-giveaway' && !GIVEAWAY_LIVE && !GIVEAWAY_TEASER) return 'home';
+  if (hit === 'shop' && !SHOP_ON) return 'home';                            // shop stays hidden until launch
   return hit;
 };
 /* Per-page Google title + description (Google renders JS, so each path gets its own listing). */
@@ -3288,12 +3657,14 @@ const PAGE_META: Record<string, [string, string]> = {
   'official-rules': ['Official Rules — 210 Tint BMW M8 Giveaway', 'Official rules for the 210 Tint BMW M8 Competition sweepstakes, sponsored by 210TINT LLC. No purchase necessary.'],
   privacy: ['Privacy Policy | 210 Tint', 'How 210TINT LLC d/b/a 210 Tint collects, uses, shares and protects your information.'],
   terms: ['Terms of Service | 210 Tint', 'The terms that apply when you use 210tint.com and book window tinting, detailing or related services with 210TINT LLC d/b/a 210 Tint.'],
+  shop: ['Shop 210 Tint Merch — Tees, Hoodies & More | 210 Tint', 'Official 210 Tint merch — tees, hoodies and more for the DMV car scene. Secure checkout, shipped to your door.'],
   contact: ['Contact 210 Tint — Book Window Tinting | Columbia, MD', 'Contact 210 Tint for window tinting, detailing or starlight headliners in Columbia, MD. Call (240) 338-7762 or send a message — we come to you.'],
 };
 const syncMeta = (p: string) => {
   const link = document.querySelector('link[rel="canonical"]');
-  if (link) link.setAttribute('href', 'https://210tint.com' + (PATHS[p] || '/'));
-  const [title, desc] = PAGE_META[p] || PAGE_META.home;
+  if (link) link.setAttribute('href', 'https://210tint.com' + pathFor(p));
+  // Product pages start with the shop's meta; ProductPage swaps in the product's own once loaded.
+  const [title, desc] = PAGE_META[p] || (p.startsWith('product:') ? PAGE_META.shop : PAGE_META.home);
   document.title = title;
   document.querySelector('meta[name="description"]')?.setAttribute('content', desc);
 };
@@ -3303,19 +3674,20 @@ export default function App() {
   const [transitioning, setTransitioning] = useState(false);
   // Keep the address bar honest: normalize the initial URL, and follow back/forward.
   useEffect(() => {
-    const want = PATHS[page] || '/';
+    const want = pathFor(page);
     if (window.location.pathname !== want) window.history.replaceState(null, '', want + window.location.search);
     syncMeta(page);
     const onPop = () => { const p = pageFromPath(window.location.pathname); setPage(p); syncMeta(p); window.scrollTo(0, 0); };
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);
   }, []);
+  useEffect(() => { if (SHOP_ON) cartActions.load(); }, []);
   const go = (p: string) => {
     if (p === page) return;
     setTransitioning(true);
     setTimeout(() => {
       setPage(p);
-      const path = PATHS[p] || '/';
+      const path = pathFor(p);
       if (window.location.pathname !== path) window.history.pushState(null, '', path);
       syncMeta(p);
       window.scrollTo(0, 0);
@@ -3335,6 +3707,7 @@ export default function App() {
         @media(max-width:860px){
           .desk-nav{display:none!important}
           .mob-btn{display:block!important}
+          .mob-cart{display:flex!important}
           .chat-toggle-btn{bottom:68px!important;width:50px!important;height:50px!important}
           .chat-window{bottom:130px!important;right:12px!important;left:12px!important;width:auto!important;max-height:70vh!important}
           .chat-intro-bubble{bottom:130px!important;right:12px!important;max-width:260px!important}
@@ -3369,7 +3742,10 @@ export default function App() {
         {page==='privacy'&&<PrivacyPolicyPage/>}
         {page==='terms'&&<TermsOfServicePage/>}
         {page==='contact'&&<ContactPage/>}
+        {SHOP_ON&&page==='shop'&&<ShopPage go={go}/>}
+        {SHOP_ON&&page.startsWith('product:')&&<ProductPage handle={page.slice(8)} go={go}/>}
       </main>
+      {SHOP_ON && <CartDrawer go={go} />}
       <Footer go={go} />
       <BackToTop />
       <style>{`@media(min-width:861px){.mob-book-bar{display:none!important}}`}</style>
