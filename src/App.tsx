@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef, useCallback, Fragment } from 'react';
 import { fetchProducts, fetchProduct, formatMoney, sized, useCart, cartActions, type ProductCard, type Product } from './shopify';
+import { GIVEAWAY, activePromo, ENTRY_START, ENTRY_END, fmtDate, fmtShort, fmtStamp, mailAddressText, fmtNum, merchEntries, serviceEntries, officialRules, type Promo, type RuleBlock } from './giveaway';
 
 /* ── SCROLL REVEAL ── */
 function useReveal() {
@@ -124,7 +125,7 @@ function Counter({ end, suffix = '', decimals = 0 }: { end: number; suffix?: str
     if (ref.current) obs.observe(ref.current);
     return () => obs.disconnect();
   }, [end, decimals]);
-  return <span ref={ref}>{decimals > 0 ? val.toFixed(decimals) : val}{suffix}</span>;
+  return <span ref={ref}>{decimals > 0 ? val.toFixed(decimals) : val.toLocaleString('en-US')}{suffix}</span>;
 }
 
 /* ═══════════════════════════════════════════════════
@@ -661,23 +662,26 @@ function PriceCalculator() {
   );
 }
 
-/* BMW M8 giveaway visibility — flip to true to relaunch (page/logic all stay built) */
+/* BMW M8 giveaway — flip GIVEAWAY_LIVE to true at launch. Every date, address and entry number lives in
+   src/giveaway.ts (taken from the lawyer's Official Rules). */
 const GIVEAWAY_LIVE = false;
-/* Public "coming soon" hype teaser — shows a teaser banner + waitlist page while the full
-   mechanics/rules stay hidden behind GIVEAWAY_LIVE until the attorney + administrator sign off */
+/* Public "coming soon" teaser + waitlist while the full giveaway stays hidden behind GIVEAWAY_LIVE */
 const GIVEAWAY_TEASER = true;
-/* Giveaway draw date (ISO, e.g. '2026-12-31T20:00:00-05:00'). Leave '' until announced — the
-   homepage shows "Draw date announced soon" instead of a countdown. */
-const GIVEAWAY_DRAW_ISO = '';
-/* Merch shop (Shopify — see src/shopify.ts). Hidden until launch; preview any time at
-   210tint.com/shop?preview (the preview sticks for that browser tab). */
+/* Merch shop (Shopify — see src/shopify.ts). Hidden until launch. */
 const SHOP_LIVE = false;
-const SHOP_ON = SHOP_LIVE || (() => {
+/* Private preview: add ?preview to any URL (e.g. 210tint.com/shop?preview or 210tint.com/rules?preview) to see
+   the shop AND the full giveaway as they'll look at launch. It sticks for that browser tab only and asks search
+   engines not to index what it shows. */
+const PREVIEW = (() => {
   try {
     if (/[?&]preview\b/.test(window.location.search)) sessionStorage.setItem('210-shop-preview', '1');
-    return sessionStorage.getItem('210-shop-preview') === '1';
+    const on = sessionStorage.getItem('210-shop-preview') === '1';
+    if (on) document.querySelector('meta[name="robots"]')?.setAttribute('content', 'noindex, nofollow');
+    return on;
   } catch { return false; }
 })();
+const SHOP_ON = SHOP_LIVE || PREVIEW;
+const GIVEAWAY_ON = GIVEAWAY_LIVE || PREVIEW;
 
 /* ── NAV ── */
 const NAV = [
@@ -685,7 +689,7 @@ const NAV = [
   { id: 'pricing', label: 'Pricing' }, { id: 'detailing', label: 'Detailing' },
   ...(SHOP_ON ? [{ id: 'shop', label: 'Shop' }] : []),
   { id: 'compare', label: 'Compare Films' },
-  ...(GIVEAWAY_LIVE || GIVEAWAY_TEASER ? [{ id: 'bmw-giveaway', label: 'Giveaway' }] : []),
+  ...(GIVEAWAY_ON || GIVEAWAY_TEASER ? [{ id: 'bmw-giveaway', label: 'Giveaway' }] : []),
   { id: 'contact', label: 'Contact' },
 ];
 
@@ -840,7 +844,7 @@ function Footer({ go }: { go: (p: string) => void }) {
         </div>
         <div>
           <h4 style={{ fontFamily: 'Space Grotesk', fontWeight: 700, fontSize: 12, letterSpacing: '3px', color: '#4a4a5a', marginBottom: 20, textTransform: 'uppercase' }}>Resources</h4>
-          {[...(GIVEAWAY_LIVE ? [{label:'Win a BMW M8',id:'bmw-giveaway'}] : []),{label:'Tint Simulator',id:'tint-simulator'},{label:'Starlight Headliner',id:'starlight'},{label:'✦ Starlight Sale — 15% Off',id:'starlight-sale'},{label:'Warranty',id:'warranty'},{label:'MD Tint Laws',id:'tint-laws'},{label:'Ceramic vs Carbon',id:'ceramic-vs-carbon'},{label:'Best Tint for Summer',id:'md-summer-tint'},...(GIVEAWAY_LIVE ? [{label:'Official Rules',id:'official-rules'}] : [])].map(l => { const hot = l.id==='starlight-sale'||l.id==='bmw-giveaway'; return <button key={l.id} onClick={() => go(l.id)} style={{ display: 'block', background: 'none', border: 'none', cursor: 'pointer', color: hot?'#7dd3ff':'#8e8ea0', fontSize: 16, padding: '5px 0', fontWeight: hot?600:400 }}>{l.label}</button>; })}
+          {[...(GIVEAWAY_ON ? [{label:'Win a BMW M8',id:'bmw-giveaway'}] : []),{label:'Tint Simulator',id:'tint-simulator'},{label:'Starlight Headliner',id:'starlight'},{label:'✦ Starlight Sale — 15% Off',id:'starlight-sale'},{label:'Warranty',id:'warranty'},{label:'MD Tint Laws',id:'tint-laws'},{label:'Ceramic vs Carbon',id:'ceramic-vs-carbon'},{label:'Best Tint for Summer',id:'md-summer-tint'},...(GIVEAWAY_ON ? [{label:'Official Rules',id:'official-rules'}] : [])].map(l => { const hot = l.id==='starlight-sale'||l.id==='bmw-giveaway'; return <button key={l.id} onClick={() => go(l.id)} style={{ display: 'block', background: 'none', border: 'none', cursor: 'pointer', color: hot?'#7dd3ff':'#8e8ea0', fontSize: 16, padding: '5px 0', fontWeight: hot?600:400 }}>{l.label}</button>; })}
         </div>
         <div>
           <h4 style={{ fontFamily: 'Space Grotesk', fontWeight: 700, fontSize: 12, letterSpacing: '3px', color: '#4a4a5a', marginBottom: 20, textTransform: 'uppercase' }}>Contact</h4>
@@ -867,6 +871,15 @@ function Footer({ go }: { go: (p: string) => void }) {
 /* ═══════════════════════════════════════════════════
    HOME PAGE
    ═══════════════════════════════════════════════════ */
+/* What the chatbot knows about the giveaway: only facts from the Official Rules (src/giveaway.ts), and only
+   once the giveaway is live (or in ?preview). Before that it just points people to the waitlist. */
+function giveawayBotInfo() {
+  if (!GIVEAWAY_ON) return 'GIVEAWAY: A BMW M8 giveaway is coming soon. Do not give entry details, dates or rules yet. Invite them to join the list at 210tint.com/giveaway and say the official rules will be posted at launch.';
+  const G = GIVEAWAY, promo = activePromo();
+  const mail = G.mailAddress ? `${G.sponsor}, ${G.mailAddress}` : 'the mailing address on 210tint.com/giveaway';
+  return `GIVEAWAY (${G.name}): Prize is a 2022 BMW M8 Competition plus $20,000 cash and a trip for two to Maryland (round-trip airfare and 2 hotel nights), or the winner can take $75,000 cash instead. Three ways to enter: (1) buy merch at 210tint.com/shop: ${G.perDollar} entries per $1, not counting tax or shipping; (2) book a 210 Tint service: the service total paid for one vehicle on one invoice (after discounts, before tax and fees) earns ${G.tiers.map(t => `${t.label} = ${fmtNum(t.entries)} entries`).join(', ')}, with no partial tiers; (3) free by mail: a handwritten postcard to ${mail} with first and last name, mailing address, date of birth, email, phone and "${G.name}" earns ${G.mailEntries} entries, each postcard mailed separately. No purchase necessary, and a purchase won't increase the chances of winning. Refunded, canceled or charged-back orders lose their entries. Entries open ${fmtDate(G.start)} at 12:00 AM EST and close ${fmtDate(G.end)} at 11:59 PM EST. Mail-ins must be postmarked by ${fmtDate(G.end)} and received by ${fmtDate(G.mailReceiveBy)}. The winner is drawn at random on or about ${fmtDate(G.draw)} by ${G.administrator}. Open to legal U.S. residents (including Washington, D.C.) 18 or older, but NOT residents of ${G.excludedStates.join(', ')} or U.S. territories.${promo ? ` RIGHT NOW: ${promo.mult}X entries on ${promo.appliesTo}, from ${fmtStamp(promo.start)} to ${fmtStamp(promo.end)}.` : ''} For anything else, point them to the Official Rules at 210tint.com/rules. Never promise anyone will win and never guess the odds.`;
+}
+
 /* ═══ GIVEAWAY-FIRST HOMEPAGE TOP (hero → how to enter → shop → features → culture) ═══
    Teaser mode (GIVEAWAY_LIVE=false): CTAs go to the waitlist, no countdown, no entry claims. */
 const GH_BLUE = '#1e90ff', GH_BLUE2 = '#4cc3ff';
@@ -899,12 +912,15 @@ const ICONS = {
   chat: 'M4 5h16v11H9l-5 4V5Z',
 };
 
-type HomeCard = { name: string; desc: string; price: string; img?: string; merch?: string; mult?: string; cta: string; href?: string; to?: string };
+type HomeCard = { name: string; desc: string; price: string; img?: string; merch?: string; badge?: [string, string]; cta: string; href?: string; to?: string };
 
 function GiveawayHome({ go }: { go: (p: string) => void }) {
-  const LIVE = GIVEAWAY_LIVE;
-  const draw = GIVEAWAY_DRAW_ISO ? new Date(GIVEAWAY_DRAW_ISO) : null;
-  const showClock = LIVE && !!draw && draw.getTime() > Date.now();
+  const LIVE = GIVEAWAY_ON;
+  const now = Date.now();
+  const opensSoon = LIVE && ENTRY_START.getTime() > now;     // launch announced, entries not open yet
+  const showClock = LIVE && ENTRY_END.getTime() > now;
+  const promo = LIVE ? activePromo() : null;
+  const T1 = GIVEAWAY.tiers[0];
   // Visitors who ask for reduced motion get the still poster instead of the looping video.
   const reduceMotion = typeof window !== 'undefined' && !!window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const CAL = 'https://calendly.com/210tints';
@@ -918,17 +934,17 @@ function GiveawayHome({ go }: { go: (p: string) => void }) {
     desc: !p.description ? 'Official 210 Tint merch.' : p.description.length > 72 ? p.description.slice(0, 70).trimEnd() + '…' : p.description,
     price: formatMoney(p.priceRange.minVariantPrice),
     img: p.featuredImage ? sized(p.featuredImage.url, 640) : undefined,
-    mult: entriesOf(p),
+    badge: entriesOf(p) ? [entriesOf(p), 'ENTRIES'] as [string, string] : undefined,
     cta: p.availableForSale ? 'Shop Now' : 'Sold Out',
     to: 'product:' + p.handle,
   })) : null;
   const products: HomeCard[] = [
-    { name: 'Ceramic Tint Package', desc: 'Maximum heat rejection. Premium performance.', price: 'From $315', img: '/dodgecharger.webp', mult: '10X', cta: 'Book Now', href: CAL },
-    { name: 'Carbon Tint Package', desc: 'Great performance. Clean, classic look.', price: 'From $145', img: '/cars/dark-snowy-durango.webp', mult: '5X', cta: 'Book Now', href: CAL },
+    { name: 'Ceramic Tint Package', desc: 'Maximum heat rejection. Premium performance.', price: 'From $315', img: '/dodgecharger.webp', badge: [fmtNum(T1.entries) + '+', 'ENTRIES'], cta: 'Book Now', href: CAL },
+    { name: 'Carbon Tint Package', desc: 'Great performance. Clean, classic look.', price: 'From $145', img: '/cars/dark-snowy-durango.webp', badge: [fmtNum(T1.entries), `AT $${T1.min}+`], cta: 'Book Now', href: CAL },
     // Placeholder merch (no prices until they're set) — replaced by live Shopify products when the shop is on.
     ...(liveMerch || [
-      { name: '210 Tint Tee', desc: 'Premium cotton. Everyday fit. Rep the brand.', price: '', merch: 'TEE', mult: '3X', cta: 'Dropping Soon' },
-      { name: '210 Tint Hoodie', desc: 'Heavyweight. Premium quality. Built for the culture.', price: '', merch: 'HOODIE', mult: '5X', cta: 'Dropping Soon' },
+      { name: '210 Tint Tee', desc: 'Premium cotton. Everyday fit. Rep the brand.', price: '', merch: 'TEE', badge: [String(GIVEAWAY.perDollar), 'PER $1'], cta: 'Dropping Soon' },
+      { name: '210 Tint Hoodie', desc: 'Heavyweight. Premium quality. Built for the culture.', price: '', merch: 'HOODIE', badge: [String(GIVEAWAY.perDollar), 'PER $1'], cta: 'Dropping Soon' },
     ]),
   ];
   const features = [
@@ -940,8 +956,8 @@ function GiveawayHome({ go }: { go: (p: string) => void }) {
   ];
   const steps = [
     { n: '01', i: ICONS.calendar, t: 'Book or Shop', d: 'Book a tint service or shop official 210 Tint merch.' },
-    { n: '02', i: ICONS.ticket, t: 'Earn Entries', d: LIVE ? 'Every qualifying purchase earns you giveaway entries.' : 'Entries open at launch — get on the list so you know first.' },
-    { n: '03', i: ICONS.trophy, t: 'Win the Car', d: 'One lucky winner takes home the BMW M8. Good luck!' },
+    { n: '02', i: ICONS.ticket, t: 'Earn Entries', d: LIVE ? `${GIVEAWAY.perDollar} entries per $1 on merch, ${fmtNum(T1.entries)}+ per service of $${T1.min} or more, or ${GIVEAWAY.mailEntries} free by mail.` : 'Entries open at launch — get on the list so you know first.' },
+    { n: '03', i: ICONS.trophy, t: 'Win the Car', d: LIVE ? 'One winner takes home the BMW M8 plus $20,000 cash, or $75,000 cash instead.' : 'One lucky winner takes home the BMW M8. Good luck!' },
   ];
   return (
     <div className="gh">
@@ -999,11 +1015,11 @@ function GiveawayHome({ go }: { go: (p: string) => void }) {
           </div>
         </div>
         <div className="gh-clock" style={{ padding: '16px 22px', background: 'rgba(5,5,7,0.78)', backdropFilter: 'blur(10px)', border: '1px solid rgba(30,144,255,0.4)', borderRadius: 6, boxShadow: '0 0 40px rgba(30,144,255,0.2)', textAlign: 'center' }}>
-          {showClock && draw ? (
-            <><div style={{ fontSize: 10.5, letterSpacing: '3px', color: '#c8c8d0', fontWeight: 700, marginBottom: 12 }}>GIVEAWAY ENDS IN</div><CountdownTimer target={draw} /></>
+          {showClock ? (
+            <><div style={{ fontSize: 10.5, letterSpacing: '3px', color: '#c8c8d0', fontWeight: 700, marginBottom: 12 }}>{opensSoon ? 'ENTRIES OPEN IN' : 'ENTRIES CLOSE IN'}</div><CountdownTimer target={opensSoon ? ENTRY_START : ENTRY_END} /></>
           ) : (
             <><div style={{ fontSize: 10.5, letterSpacing: '3px', color: '#c8c8d0', fontWeight: 700, marginBottom: 6 }}>DRAW DATE</div>
-              <div style={{ ...ghDisplay, fontSize: 'clamp(17px,1.8vw,22px)', color: '#fff', letterSpacing: '0.5px' }}>Announced <span style={{ color: GH_BLUE2 }}>Soon</span></div></>
+              <div style={{ ...ghDisplay, fontSize: 'clamp(17px,1.8vw,22px)', color: '#fff', letterSpacing: '0.5px' }}>{LIVE ? <>On or about <span style={{ color: GH_BLUE2 }}>{fmtShort(GIVEAWAY.draw)}</span></> : <>Announced <span style={{ color: GH_BLUE2 }}>Soon</span></>}</div></>
           )}
         </div>
       </section>
@@ -1011,13 +1027,14 @@ function GiveawayHome({ go }: { go: (p: string) => void }) {
       {/* ── HOW TO ENTER ── */}
       <section style={{ padding: '72px 28px', borderTop: '1px solid rgba(255,255,255,0.06)', borderBottom: '1px solid rgba(255,255,255,0.06)', background: '#08080c' }}>
         <div style={{ maxWidth: 1320, margin: '0 auto' }}>
+          {promo && <PromoBanner promo={promo} go={go} style={{ marginBottom: 36 }} />}
           <div className="rv" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', flexWrap: 'wrap', gap: 18, marginBottom: 42 }}>
             <div>
               <h2 style={{ ...ghDisplay, fontSize: 'clamp(30px,4.2vw,50px)', lineHeight: 1, margin: 0 }}>How to Enter</h2>
               <div style={{ fontSize: 12.5, letterSpacing: '3px', color: '#9a9aa5', fontWeight: 600, marginTop: 10 }}>IT'S SIMPLE. MORE WAYS TO ENTER.</div>
             </div>
             <div style={{ fontSize: 11.5, letterSpacing: '2px', fontWeight: 700, color: GH_BLUE2, borderLeft: `2px solid ${GH_BLUE}`, paddingLeft: 14 }}>
-              {LIVE ? 'EVERY QUALIFYING PURCHASE = ENTRIES' : 'LAUNCHING SOON · JOIN THE LIST'}
+              {LIVE ? 'NO PURCHASE NECESSARY · FREE ENTRY BY MAIL' : 'LAUNCHING SOON · JOIN THE LIST'}
             </div>
           </div>
           <div className="gh-steps">
@@ -1063,10 +1080,10 @@ function GiveawayHome({ go }: { go: (p: string) => void }) {
                       <span style={{ fontSize: 10.5, letterSpacing: '4px', color: '#6a6a76', fontWeight: 700 }}>OFFICIAL {p.merch}</span>
                     </div>
                   )}
-                  {LIVE && p.mult && (
+                  {LIVE && p.badge && (
                     <div style={{ position: 'absolute', top: 12, right: 12, textAlign: 'center', padding: '6px 9px', background: 'rgba(5,5,7,0.82)', border: `1.5px solid ${GH_BLUE}`, borderRadius: 4, boxShadow: '0 0 18px rgba(30,144,255,0.45)' }}>
-                      <div style={{ ...ghDisplay, fontSize: 20, lineHeight: 1, color: GH_BLUE2 }}>{p.mult}</div>
-                      <div style={{ fontSize: 8.5, letterSpacing: '1.5px', fontWeight: 800, color: '#fff', marginTop: 2 }}>ENTRIES</div>
+                      <div style={{ ...ghDisplay, fontSize: 20, lineHeight: 1, color: GH_BLUE2 }}>{p.badge[0]}</div>
+                      <div style={{ fontSize: 8.5, letterSpacing: '1.5px', fontWeight: 800, color: '#fff', marginTop: 2 }}>{p.badge[1]}</div>
                     </div>
                   )}
                   {!LIVE && p.merch && (
@@ -1887,6 +1904,8 @@ HOURS: Monday–Saturday 6AM–11PM. Sunday by appointment.
 WARRANTY & POLICIES: 100% satisfaction guarantee — if anything beyond our minor-flaw standard is present, we come back and make it right at no charge. We allow up to 4 minor imperfections per install (tiny dust particles, small edge gaps, micro bubbles during curing). LIFETIME warranty on KoolMax Nano Ceramic — covers bubbling, peeling, lifting, cracking, delamination, color fading, adhesive failure, and manufacturer defects, full labor included. PureMax Nano Carbon: 5–7 year warranty. Uviron Premium Carbon: 3–5 year warranty. Exclusions: physical/accident damage, rolling windows within 5–7 days, ammonia-based cleaners, third-party removal, care neglect. NO cash or card refunds once installation begins — instead we rebook and correct the issue at no charge under the satisfaction guarantee.
 TINT CARE: Don't roll windows down for 5–7 days after install (adhesive needs to cure). Clean with a soft microfiber cloth and ammonia-free cleaner. Small water bubbles in the first few weeks are normal and disappear as the film cures. All UVIRON films are 100% signal-friendly (won't affect GPS, Bluetooth, cell signal, or toll transponders). Tint installs typically take 1.5–3 hours (full-vehicle with windshield ~2.5–3 hours).
 MARYLAND TINT LAW: Rear side windows and the rear windshield can be any darkness. Front side windows must allow more than 35% of light through. The front windshield may only be tinted along the top AS-1 line (about the top 5 inches).
+
+${giveawayBotInfo()}
 
 BOOKING — DETAILING & BUNDLES: These do NOT use the structured [BOOK:] command (that's for tinting & starlight only). For a detail or a bundle, help the customer choose the right package, then send them to book at https://calendly.com/210tints or call/text (240) 338-7762. You can still gather their name, email, phone, vehicle year/make/model, and preferred date to make booking quick.
 
@@ -2952,49 +2971,65 @@ function CountdownTimer({ target }: { target: Date }) {
   );
 }
 
-/* ═══ BMW M8 GIVEAWAY PAGE ═══ */
+/* ═══ BMW M8 GIVEAWAY PAGE — every number and date comes from src/giveaway.ts (Official Rules) ═══ */
 function GiveawayPage({ go }: { go: (p: string) => void }) {
   useReveal();
-  // ── CONFIG (owner / attorney — placeholders pending final rules & administrator) ──
-  const DRAW = new Date(GIVEAWAY_DRAW_ISO || '2026-12-31T20:00:00-05:00'); // set GIVEAWAY_DRAW_ISO (top of file) before launch
-  const PER_DOLLAR = 100, BONUS = 50000, BONUS_AT = 500, FREE_ENTRIES = 1000; // placeholder tiers — attorney/administrator set final numbers
-  const SPONSOR = '210TINT LLC';
-  const ADMINISTRATOR = '[Sweepstakes Administrator]';
-  const drawLabel = DRAW.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
-
-  // Entries are tracked by the third-party sweepstakes administrator (not on-site).
-  // Free entry is by mail-in (No Purchase Necessary / AMOE) — see the mail-in section below.
-
+  const G = GIVEAWAY;
+  const now = Date.now();
+  const opensSoon = ENTRY_START.getTime() > now;
+  const closed = ENTRY_END.getTime() <= now;
+  const promo = activePromo();
   const [heroImgOk, setHeroImgOk] = useState(true);
-  // Premium section header (distinct from the site's default SH — quieter, more editorial)
+  const link: React.CSSProperties = { background: 'none', border: 'none', color: '#7dd3ff', cursor: 'pointer', fontSize: 'inherit', padding: 0, textDecoration: 'underline', textUnderlineOffset: 3, fontFamily: 'Inter' };
+  // Premium section header (quieter and more editorial than the site's default SH)
   const PremHead = ({ label, title, sub }: { label: string; title: string; sub?: string }) => (
     <div className="rv" style={{ textAlign: 'center', marginBottom: 46 }}>
       <div style={{ width: 34, height: 1, background: 'rgba(255,255,255,0.2)', margin: '0 auto 18px' }} />
       <div style={{ fontSize: 11, letterSpacing: '4px', textTransform: 'uppercase', color: '#7dd3ff', fontWeight: 600, marginBottom: 16 }}>{label}</div>
       <h2 style={{ fontFamily: 'Space Grotesk', fontSize: 'clamp(26px,3.6vw,42px)', fontWeight: 700, letterSpacing: '-1px', lineHeight: 1.12, color: '#fff' }}>{title}</h2>
-      {sub && <p style={{ color: '#8e8ea0', fontSize: 15.5, maxWidth: 540, margin: '16px auto 0', lineHeight: 1.75 }}>{sub}</p>}
+      {sub && <p style={{ color: '#8e8ea0', fontSize: 15.5, maxWidth: 560, margin: '16px auto 0', lineHeight: 1.75 }}>{sub}</p>}
     </div>
   );
+  const ways = [
+    { n: String(G.perDollar), l: 'Entries per $1', t: 'Shop Merch', d: <>Every merch purchase on 210tint.com. Tax and shipping don&rsquo;t count.</> },
+    { n: `${fmtNum(G.tiers[0].entries / 1000)}K–${fmtNum(G.tiers[G.tiers.length - 1].entries / 1000)}K`, l: 'Entries per service', t: 'Book a Service', feat: true,
+      d: <>{G.tiers.map(t => <span key={t.min} style={{ display: 'block' }}>{t.label} = <span style={{ color: '#fff', fontWeight: 600 }}>{fmtNum(t.entries)}</span></span>)}</> },
+    { n: String(G.mailEntries), l: 'Free entries', t: 'Mail a Postcard', d: <>No purchase necessary. Every eligible postcard counts.</> },
+  ];
+  const prize = [
+    ['2022 BMW M8 Competition', 'Dravit Grey Metallic, Sakhir Orange and black Merino leather, 4.4L twin-turbo V8, 617 hp, 553 lb-ft, M xDrive AWD, about 35,000 miles.'],
+    ['$20,000 cash', 'Paid by check or wire transfer.'],
+    ['Trip for two to Maryland', 'Round-trip airfare for two and two nights in a hotel to pick up the car.'],
+    ['Or take $75,000 cash', 'The winner can choose cash instead of the car, cash and trip.'],
+  ];
+  const dates = [
+    ['Entries open', `${fmtShort(G.start)}, 12:00 AM EST`],
+    ['Entries close', `${fmtShort(G.end)}, 11:59 PM EST`],
+    ['Mail-in received by', fmtShort(G.mailReceiveBy)],
+    ['Winner drawn', `On or about ${fmtShort(G.draw)}`],
+  ];
+  const card: React.CSSProperties = { maxWidth: 760, margin: '0 auto', padding: 'clamp(24px,4vw,36px)', border: '1px solid rgba(255,255,255,0.08)', borderRadius: 8, background: '#0a0a0d' };
+  const eyebrow: React.CSSProperties = { fontSize: 10, letterSpacing: '3px', textTransform: 'uppercase', color: '#6a6a76', fontWeight: 600, marginBottom: 14 };
 
   return (
     <div style={{ paddingTop: 130 }}>
       <section style={{ padding: '0 28px 100px', maxWidth: 980, margin: '0 auto' }}>
         {/* HERO */}
         <div className="rv" style={{ textAlign: 'center', marginBottom: 40 }}>
-          <div style={{ fontSize: 11, letterSpacing: '5px', textTransform: 'uppercase', color: '#7dd3ff', fontWeight: 600, marginBottom: 24 }}>210 Tint · Grand Prize Giveaway</div>
+          <div style={{ fontSize: 11, letterSpacing: '5px', textTransform: 'uppercase', color: '#7dd3ff', fontWeight: 600, marginBottom: 24 }}>{G.name}</div>
           <h1 style={{ fontFamily: 'Space Grotesk', fontSize: 'clamp(42px,7.5vw,84px)', fontWeight: 700, lineHeight: 1.02, letterSpacing: '-2.5px', marginBottom: 22 }}>
             Win a <span className="grad-text">BMW&nbsp;M8</span>
           </h1>
-          <p style={{ color: '#9a9aa5', fontSize: 'clamp(15px,1.6vw,18px)', lineHeight: 1.75, maxWidth: 560, margin: '0 auto 44px', fontWeight: 400 }}>
-            Every service you book with 210 Tint earns entries toward a twin-turbo BMW M8 Competition. The more you invest in your vehicle, the greater your chances.
+          <p style={{ color: '#9a9aa5', fontSize: 'clamp(15px,1.6vw,18px)', lineHeight: 1.75, maxWidth: 580, margin: '0 auto 44px', fontWeight: 400 }}>
+            A 2022 BMW M8 Competition plus $20,000 cash, or take $75,000 cash. Shop merch, book a service, or enter free by mail.
           </p>
         </div>
 
-        {/* Prize showcase — real M8 photo (/bmwm8.png) with graceful placeholder fallback */}
+        {/* Prize photo (/bmwm8.png) with a text fallback */}
         <div className="rv" style={{ position: 'relative', borderRadius: 8, overflow: 'hidden', margin: '0 auto', maxWidth: 900, aspectRatio: '16/9', background: 'linear-gradient(160deg,#12121a,#050507)', border: '1px solid rgba(255,255,255,0.08)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
           {heroImgOk ? (
             <>
-              <img src="/bmwm8.png" alt="BMW M8 Competition — grand prize" onError={() => setHeroImgOk(false)}
+              <img src="/bmwm8.png" alt="2022 BMW M8 Competition, the grand prize" onError={() => setHeroImgOk(false)}
                 style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
               <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(to top, rgba(5,5,7,0.5) 0%, transparent 40%)', pointerEvents: 'none' }} />
             </>
@@ -3007,8 +3042,8 @@ function GiveawayPage({ go }: { go: (p: string) => void }) {
         </div>
 
         {/* Spec / meta row */}
-        <div className="rv d1" style={{ display: 'flex', justifyContent: 'center', flexWrap: 'wrap', margin: '26px 0 0' }}>
-          {[['The Prize', 'BMW M8 Competition'], ['Output', '617 HP · Twin-Turbo V8'], ['Winner Drawn', drawLabel]].map((m, i) => (
+        <div className="rv d1" style={{ display: 'flex', justifyContent: 'center', flexWrap: 'wrap', rowGap: 16, margin: '26px 0 0' }}>
+          {[['The Prize', '2022 BMW M8 Competition'], ['Plus', '$20,000 Cash'], ['Winner Drawn', `On or about ${fmtShort(G.draw)}`]].map((m, i) => (
             <div key={m[0]} style={{ textAlign: 'center', borderLeft: i > 0 ? '1px solid rgba(255,255,255,0.1)' : 'none', paddingLeft: i > 0 ? 'clamp(18px,4vw,40px)' : 0, paddingRight: 'clamp(18px,4vw,40px)', paddingTop: 4, paddingBottom: 4 }}>
               <div style={{ fontSize: 10, letterSpacing: '2.5px', textTransform: 'uppercase', color: '#6a6a76', marginBottom: 8, fontWeight: 500 }}>{m[0]}</div>
               <div style={{ fontFamily: 'Space Grotesk', fontSize: 'clamp(13px,1.6vw,16px)', fontWeight: 600, color: '#eaeaf0' }}>{m[1]}</div>
@@ -3016,91 +3051,131 @@ function GiveawayPage({ go }: { go: (p: string) => void }) {
           ))}
         </div>
 
-        {/* Countdown */}
+        {/* Countdown to the end of the Entry Period (or to the start, if launch was announced early) */}
         <div className="rv d2" style={{ textAlign: 'center', margin: '56px 0 44px' }}>
-          <div style={{ fontSize: 10, letterSpacing: '4px', textTransform: 'uppercase', color: '#6a6a76', fontWeight: 500, marginBottom: 24 }}>Entries Close In</div>
-          <CountdownTimer target={DRAW} />
+          {closed ? (
+            <div style={{ fontFamily: 'Space Grotesk', fontSize: 20, fontWeight: 600, color: '#eaeaf0' }}>Entries are closed. The winner is drawn on or about {fmtDate(G.draw)}.</div>
+          ) : (<>
+            <div style={{ fontSize: 10, letterSpacing: '4px', textTransform: 'uppercase', color: '#6a6a76', fontWeight: 500, marginBottom: 24 }}>{opensSoon ? 'Entries Open In' : 'Entries Close In'}</div>
+            <CountdownTimer target={opensSoon ? ENTRY_START : ENTRY_END} />
+          </>)}
         </div>
+
+        {promo && <div className="rv" style={{ maxWidth: 760, margin: '0 auto 40px' }}><PromoBanner promo={promo} go={go} /></div>}
 
         {/* Hero CTAs */}
         <div className="rv d3" style={{ display: 'flex', gap: 14, justifyContent: 'center', flexWrap: 'wrap', marginBottom: 4 }}>
-          <a href="https://calendly.com/210tints" target="_blank" rel="noreferrer" style={{ padding: '15px 40px', background: '#0088ff', color: '#fff', borderRadius: 4, fontWeight: 600, fontSize: 15, letterSpacing: '0.3px', textDecoration: 'none', boxShadow: '0 6px 26px rgba(0,136,255,0.25)' }}>Book &amp; Earn Entries</a>
-          <a href="#free-entry" style={{ padding: '15px 36px', background: 'transparent', color: '#fff', border: '1px solid rgba(255,255,255,0.16)', borderRadius: 4, fontWeight: 500, fontSize: 15, textDecoration: 'none' }}>Enter for Free</a>
+          {SHOP_ON && <button onClick={() => go('shop')} style={{ padding: '15px 40px', background: '#0088ff', color: '#fff', border: 'none', borderRadius: 4, fontWeight: 600, fontSize: 15, letterSpacing: '0.3px', cursor: 'pointer', fontFamily: 'Inter', boxShadow: '0 6px 26px rgba(0,136,255,0.25)' }}>Shop Merch</button>}
+          <a href="https://calendly.com/210tints" target="_blank" rel="noreferrer" style={{ padding: '15px 40px', background: SHOP_ON ? 'transparent' : '#0088ff', color: '#fff', border: SHOP_ON ? '1px solid rgba(255,255,255,0.16)' : 'none', borderRadius: 4, fontWeight: 600, fontSize: 15, letterSpacing: '0.3px', textDecoration: 'none', boxShadow: SHOP_ON ? 'none' : '0 6px 26px rgba(0,136,255,0.25)' }}>Book a Service</a>
+          <a href="#free-entry" style={{ padding: '15px 36px', background: 'transparent', color: '#fff', border: '1px solid rgba(255,255,255,0.16)', borderRadius: 4, fontWeight: 500, fontSize: 15, textDecoration: 'none' }}>Enter Free by Mail</a>
         </div>
 
-        {/* HOW ENTRIES WORK */}
+        {/* THREE WAYS TO ENTER */}
         <div style={{ marginTop: 110 }}>
-          <PremHead label="How It Works" title="Every Dollar Earns Entries" sub="Book any tint, detail, starlight, or bundle — your entries accumulate automatically." />
+          <PremHead label="How It Works" title="Three Ways to Enter" sub="Shop official merch, book a service, or mail in a free postcard. No purchase necessary." />
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(240px,1fr))', gap: 1, background: 'rgba(255,255,255,0.08)', border: '1px solid rgba(255,255,255,0.08)', borderRadius: 6, overflow: 'hidden' }}>
-            {[
-              { n: PER_DOLLAR.toLocaleString(), l: 'Entries per $1', d: 'Every dollar you spend counts — from the very first one.' },
-              { n: '+' + BONUS.toLocaleString(), l: `Bonus at $${BONUS_AT}`, d: `Reach $${BONUS_AT} in total spend and unlock a ${BONUS.toLocaleString()}-entry bonus.`, feat: true },
-              { n: FREE_ENTRIES.toLocaleString(), l: 'Free Entries', d: 'No purchase necessary — claim your free entries below.' },
-            ].map((c, i) => (
-              <div key={c.l} className={`rv d${i + 1}`} style={{ position: 'relative', padding: '44px 30px 38px', background: c.feat ? '#0d0d13' : '#0a0a0d', textAlign: 'center' }}>
+            {ways.map((c, i) => (
+              <div key={c.t} className={`rv d${i + 1}`} style={{ position: 'relative', padding: '40px 28px 36px', background: c.feat ? '#0d0d13' : '#0a0a0d', textAlign: 'center' }}>
                 {c.feat && <div style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 2, background: 'linear-gradient(90deg,transparent,#0088ff,transparent)' }} />}
+                <div style={{ fontSize: 11, letterSpacing: '2.5px', textTransform: 'uppercase', color: '#c8c8d0', fontWeight: 700, marginBottom: 18 }}>{c.t}</div>
                 <div style={{ fontFamily: 'Space Grotesk', fontSize: 'clamp(34px,4vw,46px)', fontWeight: 600, color: c.feat ? '#7dd3ff' : '#fff', lineHeight: 1, letterSpacing: '-1px' }}>{c.n}</div>
-                <div style={{ fontSize: 11, letterSpacing: '2.5px', textTransform: 'uppercase', color: '#8e8ea0', marginTop: 16, fontWeight: 600 }}>{c.l}</div>
-                <p style={{ color: '#7a7a86', fontSize: 13.5, lineHeight: 1.65, marginTop: 14, maxWidth: 230, marginLeft: 'auto', marginRight: 'auto' }}>{c.d}</p>
+                <div style={{ fontSize: 11, letterSpacing: '2.5px', textTransform: 'uppercase', color: '#8e8ea0', marginTop: 14, fontWeight: 600 }}>{c.l}</div>
+                <p style={{ color: '#7a7a86', fontSize: 13.5, lineHeight: 1.7, marginTop: 14, maxWidth: 240, marginLeft: 'auto', marginRight: 'auto', marginBottom: 0 }}>{c.d}</p>
               </div>
             ))}
           </div>
+          <p className="rv" style={{ color: '#6a6a76', fontSize: 12.5, lineHeight: 1.7, textAlign: 'center', maxWidth: 640, margin: '18px auto 0' }}>
+            Service entries are based on the total paid after discounts, before tax and fees, for all services on one vehicle on one invoice. Totals between tiers don&rsquo;t earn partial entries.
+          </p>
           {/* Worked example */}
           <div className="rv" style={{ marginTop: 32, padding: '26px 24px', borderTop: '1px solid rgba(255,255,255,0.08)', borderBottom: '1px solid rgba(255,255,255,0.08)', textAlign: 'center' }}>
             <span style={{ color: '#7a7a86', fontSize: 13, letterSpacing: '2px', textTransform: 'uppercase' }}>For example</span>
-            <div style={{ marginTop: 12 }}>
-              <span style={{ color: '#c8c8d0', fontSize: 16 }}>A $575 whole-car ceramic tint&nbsp;&nbsp;=&nbsp;&nbsp;</span>
-              <span style={{ fontFamily: 'Space Grotesk', fontWeight: 700, color: '#7dd3ff', fontSize: 22, letterSpacing: '-0.5px' }}>
-                <Counter end={575 * PER_DOLLAR + BONUS} suffix=" entries" />
+            <div style={{ marginTop: 12, color: '#c8c8d0', fontSize: 16, lineHeight: 1.8 }}>
+              A $650 ceramic tint ({fmtNum(serviceEntries(650))}) + a $70 hoodie ({fmtNum(merchEntries(70))})&nbsp;&nbsp;=&nbsp;&nbsp;
+              <span style={{ fontFamily: 'Space Grotesk', fontWeight: 700, color: '#7dd3ff', fontSize: 22, letterSpacing: '-0.5px', whiteSpace: 'nowrap' }}>
+                <Counter end={serviceEntries(650) + merchEntries(70)} suffix=" entries" />
               </span>
             </div>
           </div>
         </div>
 
-        {/* ENTRIES / ADMINISTRATOR */}
+        {/* THE PRIZE */}
         <div style={{ marginTop: 110 }}>
-          <PremHead label="Verified & Fair" title="How Entries Are Tracked" sub={`Entries are tallied and the winner is drawn by ${ADMINISTRATOR}, an independent third-party sweepstakes administrator — so the draw is transparent and out of our hands.`} />
-          <p className="rv d1" style={{ maxWidth: 540, margin: '0 auto', textAlign: 'center', color: '#8e8ea0', fontSize: 14.5, lineHeight: 1.8 }}>
-            Your entries are confirmed to the email on your order. Full details — including the winner-verification and independent-polygraph requirement — are in the <button onClick={() => go('official-rules')} style={{ background: 'none', border: 'none', color: '#7dd3ff', cursor: 'pointer', fontSize: 14.5, padding: 0, textDecoration: 'underline', textUnderlineOffset: 3, fontFamily: 'Inter' }}>Official Rules</button>.
+          <PremHead label="The Prize" title="The Car, the Cash, the Trip" sub="One winner. Total retail value up to $102,000." />
+          <div className="rv d1" style={{ ...card, padding: 0, overflow: 'hidden' }}>
+            {prize.map((p, i) => (
+              <div key={p[0]} style={{ display: 'flex', gap: 18, padding: '20px clamp(20px,4vw,32px)', borderTop: i ? '1px solid rgba(255,255,255,0.06)' : 'none', background: i === prize.length - 1 ? '#0d0d13' : 'transparent' }}>
+                <span style={{ color: '#7dd3ff', flexShrink: 0, marginTop: 2 }}><Ico d={i === prize.length - 1 ? ICONS.star : ICONS.checkCircle} size={22} /></span>
+                <div>
+                  <div style={{ fontFamily: 'Space Grotesk', fontWeight: 700, fontSize: 16.5, color: '#fff', marginBottom: 4 }}>{p[0]}</div>
+                  <div style={{ color: '#8e8ea0', fontSize: 14, lineHeight: 1.65 }}>{p[1]}</div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* HOW ENTRIES ARE TRACKED */}
+        <div style={{ marginTop: 110 }}>
+          <PremHead label="Verified & Fair" title="How Entries Are Tracked" sub={`Entries come from your 210tint.com order or your service invoice. The winner is drawn at random by ${G.administrator}, the independent administrator.`} />
+          <p className="rv d1" style={{ maxWidth: 560, margin: '0 auto', textAlign: 'center', color: '#8e8ea0', fontSize: 14.5, lineHeight: 1.8 }}>
+            Entries from an order that&rsquo;s refunded, canceled or charged back are void. Promotional multipliers are applied automatically during their promotion period. Full details are in the <button onClick={() => go('official-rules')} style={link}>Official Rules</button>.
           </p>
         </div>
 
-        {/* FREE ENTRY (AMOE) — mail-in */}
+        {/* FREE ENTRY (AMOE) — mail-in postcard */}
         <div id="free-entry" style={{ marginTop: 110, scrollMarginTop: 120 }}>
-          <PremHead label="No Purchase Necessary" title="Free Entry by Mail" sub="No purchase is necessary to enter or win. Enter for free by mailing in a request as described below." />
+          <PremHead label="No Purchase Necessary" title="Free Entry by Mail" sub={`Mail a postcard and get ${G.mailEntries} entries. No purchase is necessary to enter or win.`} />
           <div className="rv d1" style={{ maxWidth: 560, margin: '0 auto', padding: 'clamp(28px,4vw,40px)', borderRadius: 6, background: '#0a0a0d', border: '1px solid rgba(255,255,255,0.1)' }}>
             <p style={{ color: '#c8c8d0', fontSize: 15, lineHeight: 1.85, margin: 0 }}>
-              To receive <span style={{ color: '#fff', fontWeight: 600 }}>{FREE_ENTRIES.toLocaleString()} free entries</span> without making a purchase, hand-print the following on a 3&quot;&nbsp;×&nbsp;5&quot; card and mail it to us:
+              Hand-write the following on a postcard, add postage, and mail it in:
             </p>
             <ul style={{ color: '#8e8ea0', fontSize: 14.5, lineHeight: 1.9, margin: '16px 0 0', paddingLeft: 20 }}>
-              <li>Your full name</li>
+              <li>First and last name</li>
               <li>Mailing address</li>
-              <li>Email address and phone number</li>
-              <li>The words &ldquo;210 Tint BMW M8 Giveaway&rdquo;</li>
+              <li>Date of birth</li>
+              <li>Email address</li>
+              <li>Phone number</li>
+              <li>&ldquo;{G.name}&rdquo;</li>
             </ul>
             <div style={{ margin: '24px 0', padding: '20px 22px', borderRadius: 4, background: 'rgba(255,255,255,0.02)', border: '1px solid rgba(255,255,255,0.08)' }}>
               <div style={{ fontSize: 10, letterSpacing: '2.5px', textTransform: 'uppercase', color: '#6a6a76', marginBottom: 10, fontWeight: 600 }}>Mail To</div>
               <div style={{ fontFamily: 'Space Grotesk', fontSize: 16, fontWeight: 600, color: '#fff', lineHeight: 1.6 }}>
-                210 Tint — BMW M8 Giveaway<br />
-                [Mailing address], Columbia, MD 21044
+                {G.sponsor}<br />
+                {mailAddressText()}
               </div>
             </div>
             <p style={{ color: '#7a7a86', fontSize: 12.5, lineHeight: 1.7, margin: 0 }}>
-              Limit one free entry per person per outer envelope, hand-addressed. Mail-in entries must be postmarked by [deadline] and received by {drawLabel}. Each valid request earns {FREE_ENTRIES.toLocaleString()} entries — the same as any other single entry. See Official Rules below for full details.
+              Each postcard earns {G.mailEntries} entries. It must be written by you, with no third-party services. Mail each postcard separately; bulk mailings aren&rsquo;t accepted. Postmark by {fmtDate(G.end)}; we must receive it by {fmtDate(G.mailReceiveBy)}.
             </p>
           </div>
         </div>
 
-        {/* ELIGIBILITY + RULES LINK */}
+        {/* IMPORTANT DATES */}
         <div style={{ marginTop: 72 }}>
-          <div className="rv" style={{ maxWidth: 760, margin: '0 auto', padding: 'clamp(24px,4vw,34px)', border: '1px solid rgba(255,255,255,0.08)', borderRadius: 8, background: '#0a0a0d' }}>
-            <div style={{ fontSize: 10, letterSpacing: '3px', textTransform: 'uppercase', color: '#6a6a76', fontWeight: 600, marginBottom: 14 }}>Eligibility</div>
+          <div className="rv" style={card}>
+            <div style={eyebrow}>Important Dates</div>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(150px,1fr))', gap: 18 }}>
+              {dates.map(d => (
+                <div key={d[0]}>
+                  <div style={{ color: '#8e8ea0', fontSize: 12, marginBottom: 6 }}>{d[0]}</div>
+                  <div style={{ fontFamily: 'Space Grotesk', color: '#fff', fontWeight: 600, fontSize: 15 }}>{d[1]}</div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        {/* ELIGIBILITY + RULES LINK */}
+        <div style={{ marginTop: 20 }}>
+          <div className="rv" style={card}>
+            <div style={eyebrow}>Eligibility</div>
             <p style={{ color: '#c8c8d0', fontSize: 14.5, lineHeight: 1.8, margin: 0 }}>
-              Open to legal residents of the 50 United States (and Canada where permitted), 18 or older. The confirmed winner must hold a valid driver's license and complete winner verification — including an independent polygraph examination — as described in the Official Rules.
+              Open to legal residents of the United States and Washington, D.C. who are 18 or older. Not open to residents of {G.excludedStates.slice(0, -1).join(', ')} or {G.excludedStates[G.excludedStates.length - 1]}, or U.S. territories. Void where prohibited. The winner needs a valid driver&rsquo;s license to receive the car.
             </p>
             <div style={{ display: 'flex', gap: 18, flexWrap: 'wrap', alignItems: 'center', marginTop: 24, paddingTop: 22, borderTop: '1px solid rgba(255,255,255,0.06)' }}>
               <button onClick={() => go('official-rules')} style={{ padding: '12px 26px', background: 'transparent', color: '#fff', border: '1px solid rgba(255,255,255,0.16)', borderRadius: 4, fontWeight: 600, fontSize: 14, cursor: 'pointer', fontFamily: 'Inter', whiteSpace: 'nowrap' }}>Read the Official Rules</button>
-              <span style={{ color: '#6a6a76', fontSize: 12, lineHeight: 1.7, flex: 1, minWidth: 240 }}>No purchase necessary. A purchase will not increase your chances of winning. Sponsor: {SPONSOR}. Administered by {ADMINISTRATOR}. This promotion is not sponsored or endorsed by BMW.</span>
+              <span style={{ color: '#6a6a76', fontSize: 12, lineHeight: 1.7, flex: 1, minWidth: 240 }}>No purchase necessary. A purchase will not increase your chances of winning. Sponsor: {G.sponsor}. Drawing by {G.administrator}. This promotion is not sponsored or endorsed by BMW.</span>
             </div>
           </div>
         </div>
@@ -3108,9 +3183,10 @@ function GiveawayPage({ go }: { go: (p: string) => void }) {
         {/* CTA */}
         <div className="rv" style={{ textAlign: 'center', marginTop: 100, paddingTop: 60, borderTop: '1px solid rgba(255,255,255,0.08)' }}>
           <h3 style={{ fontFamily: 'Space Grotesk', fontSize: 'clamp(24px,3vw,34px)', fontWeight: 700, letterSpacing: '-1px', marginBottom: 10 }}>Start Earning Entries</h3>
-          <p style={{ color: '#8e8ea0', fontSize: 15, marginBottom: 28, maxWidth: 420, margin: '0 auto 28px', lineHeight: 1.7 }}>Book any service with 210 Tint and your entries begin stacking automatically.</p>
+          <p style={{ color: '#8e8ea0', fontSize: 15, maxWidth: 440, margin: '0 auto 28px', lineHeight: 1.7 }}>Grab some merch, book your next tint or detail, or send in a postcard.</p>
           <div style={{ display: 'flex', gap: 14, justifyContent: 'center', flexWrap: 'wrap' }}>
-            <a href="https://calendly.com/210tints" target="_blank" rel="noreferrer" style={{ padding: '15px 44px', background: '#0088ff', color: '#fff', borderRadius: 4, fontWeight: 600, fontSize: 15, letterSpacing: '0.3px', textDecoration: 'none', boxShadow: '0 6px 26px rgba(0,136,255,0.25)' }}>Book a Service</a>
+            {SHOP_ON && <button onClick={() => go('shop')} style={{ padding: '15px 44px', background: '#0088ff', color: '#fff', border: 'none', borderRadius: 4, fontWeight: 600, fontSize: 15, letterSpacing: '0.3px', cursor: 'pointer', fontFamily: 'Inter', boxShadow: '0 6px 26px rgba(0,136,255,0.25)' }}>Shop Merch</button>}
+            <a href="https://calendly.com/210tints" target="_blank" rel="noreferrer" style={{ padding: '15px 44px', background: SHOP_ON ? 'transparent' : '#0088ff', color: '#fff', border: SHOP_ON ? '1px solid rgba(255,255,255,0.16)' : 'none', borderRadius: 4, fontWeight: 600, fontSize: 15, letterSpacing: '0.3px', textDecoration: 'none' }}>Book a Service</a>
             <a href="tel:2403387762" style={{ padding: '15px 40px', background: 'transparent', color: '#fff', border: '1px solid rgba(255,255,255,0.16)', borderRadius: 4, fontWeight: 500, fontSize: 15, textDecoration: 'none' }}>(240) 338-7762</a>
           </div>
         </div>
@@ -3183,43 +3259,41 @@ function GiveawayComingSoon() {
   );
 }
 
-/* ═══ OFFICIAL RULES PAGE (standalone — placeholders for attorney/administrator) ═══ */
+/* ═══ OFFICIAL RULES PAGE — the lawyer's text, word for word (src/giveaway.ts → officialRules()) ═══ */
 function OfficialRulesPage() {
   useReveal();
-  const rules: { h: string; b: React.ReactNode }[] = [
-    { h: 'Sponsor', b: <>210TINT LLC, [sponsor mailing address], Columbia, MD 21044 (&ldquo;Sponsor&rdquo;).</> },
-    { h: 'Administrator', b: <>The Sweepstakes is administered by [Sweepstakes Administrator] (&ldquo;Administrator&rdquo;), an independent third party responsible for entry tallying and the winner drawing.</> },
-    { h: 'Eligibility', b: <>Open to legal residents of the fifty (50) United States and the District of Columbia, and Canada where permitted (excluding Quebec unless otherwise stated), who are 18 years of age or older (or the age of majority in their jurisdiction) at time of entry. Employees of Sponsor and Administrator and their immediate families/households are not eligible. Void where prohibited or restricted by law. Canadian entrants must correctly answer a skill-testing question to claim a prize.</> },
-    { h: 'Entry Period', b: <>The Sweepstakes begins [start date/time] and ends [end date/time] (the &ldquo;Entry Period&rdquo;). The random drawing will occur on or about [draw date]. Sponsor&rsquo;s clock is the official timekeeper.</> },
-    { h: 'How to Enter', b: <>No purchase or payment of any kind is necessary to enter or win, and a purchase or payment will not improve an entrant&rsquo;s chances of winning. There are two ways to receive entries: <strong style={{ color: '#e5e5e5' }}>(a) Purchase method</strong> — receive entries for qualifying purchases of 210 Tint / Sponsor products and services during the Entry Period at the rate stated in the entry-tier schedule below. <strong style={{ color: '#e5e5e5' }}>(b) Free (mail-in) method</strong> — hand-print your full name, mailing address, email, phone number, date of birth, and the words &ldquo;BMW M8 Giveaway&rdquo; on a 3&quot;×5&quot; card and mail it in a hand-addressed envelope to [PO box / mailing address]. Each valid mail-in request receives the same number of entries as the equivalent single purchase entry. Entries must be entirely handwritten; mechanically reproduced, photocopied, or printed entries are void. Limit one (1) free entry per outer envelope; each envelope must be mailed separately. Mail-in entries must be postmarked by [deadline] and received by [received-by date].</> },
-    { h: 'Entries, Tiers & Odds', b: <>Entry values per the schedule set by Sponsor and Administrator [entry-tier table — placeholder pending final rules]. The free mail-in method carries entry value equal to the corresponding purchase tier. Odds of winning depend on the total number of eligible entries received.</> },
-    { h: 'Winner Selection & Notification', b: <>The potential winner will be selected in a random drawing from all eligible entries, conducted by the Administrator. The potential winner will be notified by phone and/or email and must respond and complete all requirements within [X] business days, or the prize may be forfeited and an alternate winner selected.</> },
-    { h: 'Winner Verification & Polygraph', b: <>As a condition of receiving the prize, the potential winner must complete winner verification, which includes signing an affidavit of eligibility, a liability/publicity release, providing a valid government-issued driver&rsquo;s license, and <strong style={{ color: '#e5e5e5' }}>submitting to an independent polygraph (lie-detector) examination</strong> to confirm the entry was made in accordance with these Official Rules. A potential winner who declines the polygraph, fails verification, or is found to have violated these Rules will forfeit the prize, and an alternate winner will be selected.</> },
-    { h: 'Prize & Taxes', b: <>One (1) grand prize: a BMW M8 [year/trim], approximate retail value (ARV) $[ARV]. No cash equivalent or substitution except at Sponsor&rsquo;s discretion. The winner is solely responsible for all federal, state, and local taxes; an IRS Form 1099 will be issued for the prize&rsquo;s value; and for title, registration, insurance, and all other costs. Odds and ARV may affect the tax owed.</> },
-    { h: 'Fraud & Disqualification', b: <>Sponsor and Administrator reserve the right to disqualify any entrant and void any entries that appear templated, duplicated, machine-generated, coordinated, or otherwise fraudulent, or that tamper with the entry process. Any indication of copying, replication, or coordinated entry across multiple submissions may result in disqualification of all associated entries. The Administrator&rsquo;s fraud review and eligibility determinations are final and binding.</> },
-    { h: 'Publicity', b: <>Except where prohibited, acceptance of the prize constitutes consent to use the winner&rsquo;s name, likeness, city/state, and statements for advertising and promotional purposes without further compensation.</> },
-    { h: 'Privacy', b: <>Information collected from entrants (including date of birth for age verification) is handled in accordance with Sponsor&rsquo;s Privacy Policy, available at 210tint.com/privacy, and may be shared with the Administrator for the purpose of operating the Sweepstakes.</> },
-    { h: 'Limitation of Liability & Disputes', b: <>By entering, entrants agree to release Sponsor, Administrator, and their affiliates from any liability arising from participation or prize acceptance, and agree that disputes will be governed by the laws of the State of Maryland, without regard to conflict-of-laws principles.</> },
-    { h: 'General', b: <>This promotion is in no way sponsored, endorsed, administered by, or associated with BMW of North America, LLC or Bayerische Motoren Werke AG. &ldquo;BMW&rdquo; and &ldquo;M8&rdquo; are trademarks of their respective owners.</> },
-  ];
+  const r = officialRules();
+  const para: React.CSSProperties = { color: '#8e8ea0', fontSize: 14, lineHeight: 1.85, margin: '0 0 12px' };
+  const Block = ({ b }: { b: RuleBlock }) => typeof b === 'string'
+    ? <p style={para}>{b}</p>
+    : <ul style={{ ...para, paddingLeft: 22 }}>{b.list.map(x => <li key={x}>{x}</li>)}</ul>;
   return (
     <div style={{ paddingTop: 130 }}>
       <section style={{ padding: '0 28px 120px', maxWidth: 820, margin: '0 auto' }}>
-        <SH tag="BMW M8 Giveaway" title="Official Rules" sub="Please read these Official Rules in full. Placeholders in brackets are finalized before the promotion opens." />
-        <p className="rv" style={{ color: '#c99a3a', fontSize: 12.5, lineHeight: 1.7, marginBottom: 26, padding: '12px 16px', border: '1px solid rgba(201,154,58,0.25)', borderRadius: 4, background: 'rgba(201,154,58,0.05)' }}>
-          NOTE — Draft framework for attorney and administrator review. Not final and not legal advice. The entry-tier weighting, prize value, dates, and addresses must be finalized and reviewed before this promotion is offered.
-        </p>
-        <ol style={{ listStyle: 'none', counterReset: 'r', padding: 0, margin: 0 }}>
-          {rules.map((r, i) => (
-            <li key={r.h} className={`rv d${(i % 3) + 1}`} style={{ display: 'flex', gap: 18, padding: '22px 0', borderBottom: '1px solid rgba(255,255,255,0.06)' }}>
-              <span style={{ fontFamily: 'Space Grotesk', fontSize: 15, fontWeight: 700, color: '#0088ff', opacity: 0.5, minWidth: 30 }}>{String(i + 1).padStart(2, '0')}</span>
-              <div>
-                <h3 style={{ fontFamily: 'Space Grotesk', fontSize: 16, fontWeight: 700, marginBottom: 8, color: '#fff' }}>{r.h}</h3>
-                <p style={{ color: '#8e8ea0', fontSize: 14, lineHeight: 1.85, margin: 0 }}>{r.b}</p>
+        <SH tag={r.title} title="Official Rules" />
+        {!GIVEAWAY.mailAddress && (
+          <p className="rv" style={{ color: '#c99a3a', fontSize: 12.5, lineHeight: 1.7, marginBottom: 26, padding: '12px 16px', border: '1px solid rgba(201,154,58,0.25)', borderRadius: 4, background: 'rgba(201,154,58,0.05)' }}>
+            Pre-launch preview: the PO box for mail-in entries hasn&rsquo;t been added yet (src/giveaway.ts &rarr; mailAddress).
+          </p>
+        )}
+        <div className="rv" style={{ padding: '20px 22px', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 6, background: '#0a0a0d', marginBottom: 26 }}>
+          <div style={{ fontFamily: 'Space Grotesk', fontWeight: 700, fontSize: 13, letterSpacing: '2px', color: '#fff', marginBottom: 10 }}>{r.subtitle}</div>
+          {r.notice.map(n => <p key={n} style={{ color: '#c8c8d0', fontSize: 12.5, lineHeight: 1.7, letterSpacing: '0.3px', margin: '0 0 6px', fontWeight: 600 }}>{n}</p>)}
+        </div>
+        <p className="rv" style={{ ...para, color: '#c8c8d0', fontSize: 15 }}>{r.intro}</p>
+        <ol style={{ listStyle: 'none', padding: 0, margin: 0 }}>
+          {r.sections.map(sec => (
+            <li key={sec.n} style={{ padding: '22px 0 10px', borderBottom: '1px solid rgba(255,255,255,0.06)' }}>
+              <div style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
+                <h2 style={{ fontFamily: 'Space Grotesk', fontSize: 15, fontWeight: 700, letterSpacing: '1px', marginBottom: 10, color: '#fff' }}><span style={{ color: GH_BLUE2 }}>{sec.n}.</span> {sec.h.replace(/\//g, '/\u200b')}</h2>
+                {sec.body.map((b, i) => <Block key={i} b={b} />)}
               </div>
             </li>
           ))}
         </ol>
+        <div style={{ marginTop: 26 }}>
+          {r.closing.map(c => <p key={c} style={{ ...para, fontSize: 13 }}>{c}</p>)}
+        </div>
       </section>
     </div>
   );
@@ -3334,10 +3408,30 @@ const shopStyles = `
   @media(max-width:720px){.shop-grid{grid-template-columns:repeat(2,1fr);gap:12px}}
 `;
 
-const entriesOf = (p: ProductCard) => {
-  const n = Number(p.entries?.value);
-  return GIVEAWAY_LIVE && n > 0 ? n.toLocaleString() : '';
+/** Giveaway entries for a merch price: 20 per $1 before tax & shipping (Official Rules, Entry Method 1).
+    Shown only while the giveaway is on. */
+const entriesFor = (dollars: number | string, qty = 1) => {
+  const n = merchEntries(dollars) * qty;
+  return GIVEAWAY_ON && n > 0 ? fmtNum(n) : '';
 };
+const entriesOf = (p: ProductCard) => entriesFor(p.priceRange.minVariantPrice.amount);
+const NOT_ELIGIBLE = 'Residents of AK, FL, HI, NY and U.S. territories are not eligible.';
+
+/** A Promotional Multiplier announcement (the rules require the multiplier and its start and end). */
+function PromoBanner({ promo, go, style }: { promo: Promo; go: (p: string) => void; style?: React.CSSProperties }) {
+  return (
+    <div role="note" style={{ display: 'flex', alignItems: 'center', gap: 18, flexWrap: 'wrap', padding: '16px 20px', borderRadius: 6, border: `1.5px solid ${GH_BLUE}`, background: 'linear-gradient(90deg,rgba(30,144,255,0.16),rgba(30,144,255,0.04))', boxShadow: '0 0 30px rgba(30,144,255,0.18)', ...style }}>
+      <div style={{ ...ghDisplay, fontSize: 'clamp(26px,3vw,34px)', lineHeight: 1, color: GH_BLUE2 }}>{promo.mult}X</div>
+      <div style={{ flex: 1, minWidth: 220 }}>
+        <div style={{ ...ghDisplay, fontWeight: 800, fontSize: 14.5, color: '#fff', marginBottom: 4 }}>{promo.mult}X entries on {promo.appliesTo}</div>
+        <div style={{ color: '#a5a5b0', fontSize: 12.5, lineHeight: 1.6 }}>
+          {fmtStamp(promo.start)} to {fmtStamp(promo.end)}.{promo.terms ? ' ' + promo.terms : ''}{' '}
+          <button onClick={() => go('official-rules')} style={{ background: 'none', border: 'none', padding: 0, color: '#c8c8d0', textDecoration: 'underline', cursor: 'pointer', fontSize: 12.5 }}>Official rules</button>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 function ShopUnavailable() {
   return (
@@ -3387,10 +3481,11 @@ function ShopPage({ go }: { go: (p: string) => void }) {
           </h1>
           <p style={{ color: '#a5a5b0', fontSize: 16, lineHeight: 1.7, maxWidth: 560, margin: '16px 0 0' }}>
             Tees, hoodies and more, built for the DMV car scene.
-            {GIVEAWAY_LIVE && ' Every eligible order earns entries to win the BMW M8.'}
+            {GIVEAWAY_ON && ` Every $1 earns ${GIVEAWAY.perDollar} entries to win the BMW M8 (before tax & shipping).`}
           </p>
-          {GIVEAWAY_LIVE && <p style={{ color: '#6a6a76', fontSize: 12, margin: '8px 0 0' }}>No purchase necessary. <button onClick={() => go('official-rules')} style={{ background: 'none', border: 'none', padding: 0, color: '#9a9aa5', textDecoration: 'underline', cursor: 'pointer', fontSize: 12 }}>See official rules.</button></p>}
+          {GIVEAWAY_ON && <p style={{ color: '#6a6a76', fontSize: 12, margin: '8px 0 0' }}>No purchase necessary. {NOT_ELIGIBLE} <button onClick={() => go('official-rules')} style={{ background: 'none', border: 'none', padding: 0, color: '#9a9aa5', textDecoration: 'underline', cursor: 'pointer', fontSize: 12 }}>See official rules.</button></p>}
         </div>
+        {GIVEAWAY_ON && (() => { const promo = activePromo(); return promo && <PromoBanner promo={promo} go={go} style={{ marginBottom: 28 }} />; })()}
         {error ? <ShopUnavailable /> : (
           <div className="shop-grid">
             {items === null
@@ -3476,7 +3571,7 @@ function ProductPage({ handle, go }: { handle: string; go: (p: string) => void }
   const price = variant?.price || product.priceRange.minVariantPrice;
   const was = variant?.compareAtPrice;
   const onSale = !!was && Number(was.amount) > Number(price.amount);
-  const entries = entriesOf(product);
+  const entries = entriesFor(price.amount, qty);
   const soldOut = !product.availableForSale || (!!variant && !variant.availableForSale);
   const label = busy ? 'Adding…' : soldOut ? 'Sold Out' : !variant ? 'Unavailable' : 'Add to Cart';
   const related = (items || []).filter(p => p.handle !== product.handle).slice(0, 4);
@@ -3505,7 +3600,10 @@ function ProductPage({ handle, go }: { handle: string; go: (p: string) => void }
           <span style={{ fontSize: 24, fontWeight: 700, color: '#fff' }}>{formatMoney(price)}</span>
           {onSale && <span style={{ fontSize: 16, color: '#ef4444', textDecoration: 'line-through' }}>{formatMoney(was)}</span>}
         </div>
-        {entries && <div style={{ display: 'inline-block', marginBottom: 22, padding: '6px 12px', border: `1.5px solid ${GH_BLUE}`, borderRadius: 4, fontSize: 12, fontWeight: 800, letterSpacing: '1px', color: GH_BLUE2 }}>EARNS {entries} GIVEAWAY ENTRIES</div>}
+        {entries && <div style={{ marginBottom: 22 }}>
+          <div style={{ display: 'inline-block', padding: '6px 12px', border: `1.5px solid ${GH_BLUE}`, borderRadius: 4, fontSize: 12, fontWeight: 800, letterSpacing: '1px', color: GH_BLUE2 }}>EARNS {entries} GIVEAWAY ENTRIES</div>
+          <div style={{ color: '#6a6a76', fontSize: 11.5, lineHeight: 1.6, marginTop: 8 }}>{GIVEAWAY.perDollar} entries per $1 before tax &amp; shipping. No purchase necessary. {NOT_ELIGIBLE}</div>
+        </div>}
         {hasChoices && product.options.map(opt => (
           <div key={opt.name} style={{ marginBottom: 20 }}>
             <div style={{ fontSize: 12, letterSpacing: '2px', fontWeight: 700, color: '#9a9aa5', marginBottom: 10, textTransform: 'uppercase' }}>{opt.name}: <span style={{ color: '#fff' }}>{picked[opt.name]}</span></div>
@@ -3607,7 +3705,13 @@ function CartDrawer({ go }: { go: (p: string) => void }) {
             <div style={{ display: 'flex', justifyContent: 'space-between', color: '#fff', fontWeight: 700, fontSize: 16, marginBottom: 6 }}>
               <span>Subtotal</span><span>{formatMoney(cart.cost.subtotalAmount)}</span>
             </div>
-            <p style={{ color: '#8e8ea0', fontSize: 12.5, margin: '0 0 16px' }}>Shipping and taxes calculated at checkout.{GIVEAWAY_LIVE && ' Eligible orders earn giveaway entries. No purchase necessary.'}</p>
+            <p style={{ color: '#8e8ea0', fontSize: 12.5, margin: '0 0 16px' }}>Shipping and taxes calculated at checkout.</p>
+            {entriesFor(cart.cost.subtotalAmount.amount) && (
+              <div style={{ margin: '-6px 0 16px', padding: '10px 12px', borderRadius: 4, background: 'rgba(30,144,255,0.08)', border: '1px solid rgba(30,144,255,0.35)' }}>
+                <div style={{ color: GH_BLUE2, fontSize: 13, fontWeight: 800, letterSpacing: '0.5px' }}>This order earns {entriesFor(cart.cost.subtotalAmount.amount)} giveaway entries</div>
+                <div style={{ color: '#7a7a86', fontSize: 11.5, lineHeight: 1.55, marginTop: 3 }}>{GIVEAWAY.perDollar} per $1 before tax &amp; shipping. Refunded or canceled orders lose their entries. No purchase necessary. {NOT_ELIGIBLE}</div>
+              </div>
+            )}
             <button disabled={busy} onClick={() => { window.location.href = cart.checkoutUrl; }} style={{ width: '100%', padding: '16px', background: GH_BLUE, color: '#fff', border: 'none', borderRadius: 3, cursor: busy ? 'default' : 'pointer', ...ghDisplay, fontWeight: 800, fontSize: 14, letterSpacing: '1.5px', boxShadow: '0 8px 30px rgba(30,144,255,0.4)', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10 }}><Ico d={ICONS.lock} size={16} /> Checkout</button>
             <button onClick={() => cartActions.close()} style={{ width: '100%', marginTop: 10, padding: '12px', background: 'none', border: 'none', color: '#9a9aa5', cursor: 'pointer', fontSize: 13.5 }}>Continue shopping</button>
           </div>
@@ -3634,8 +3738,8 @@ const pageFromPath = (path: string): string => {
   const product = clean.match(/^\/shop\/([^/]+)$/);
   if (product) return SHOP_ON ? 'product:' + decodeURIComponent(product[1]) : 'home';
   const hit = Object.keys(PATHS).find(k => PATHS[k] === clean) || PATH_ALIASES[clean] || 'home';
-  if (hit === 'official-rules' && !GIVEAWAY_LIVE) return 'home';           // rules stay hidden until launch
-  if (hit === 'bmw-giveaway' && !GIVEAWAY_LIVE && !GIVEAWAY_TEASER) return 'home';
+  if (hit === 'official-rules' && !GIVEAWAY_ON) return 'home';           // rules stay hidden until launch
+  if (hit === 'bmw-giveaway' && !GIVEAWAY_ON && !GIVEAWAY_TEASER) return 'home';
   if (hit === 'shop' && !SHOP_ON) return 'home';                            // shop stays hidden until launch
   return hit;
 };
@@ -3736,9 +3840,9 @@ export default function App() {
         {page==='starlight'&&<StarlightPage go={go}/>}
         {page==='starlight-sale'&&<StarlightSalePage go={go}/>}
         {page==='detailing'&&<DetailingPage go={go}/>}
-        {GIVEAWAY_LIVE&&page==='bmw-giveaway'&&<GiveawayPage go={go}/>}
-        {!GIVEAWAY_LIVE&&GIVEAWAY_TEASER&&page==='bmw-giveaway'&&<GiveawayComingSoon/>}
-        {GIVEAWAY_LIVE&&page==='official-rules'&&<OfficialRulesPage/>}
+        {GIVEAWAY_ON&&page==='bmw-giveaway'&&<GiveawayPage go={go}/>}
+        {!GIVEAWAY_ON&&GIVEAWAY_TEASER&&page==='bmw-giveaway'&&<GiveawayComingSoon/>}
+        {GIVEAWAY_ON&&page==='official-rules'&&<OfficialRulesPage/>}
         {page==='privacy'&&<PrivacyPolicyPage/>}
         {page==='terms'&&<TermsOfServicePage/>}
         {page==='contact'&&<ContactPage/>}
